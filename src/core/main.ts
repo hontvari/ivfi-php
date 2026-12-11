@@ -369,13 +369,13 @@ if(config.get('mobile') === false
 	};
 
 	const preview = hoverPreview(selector.use('TABLE') as HTMLElement, {
-		available: () => !table.classList.contains('gridView') && data.preview.isLoadable && document.hasFocus() && !document.hidden
+		available: () => data.preview.isLoadable && document.hasFocus() && !document.hidden
 			&& !document.documentElement.hasAttribute('gallery-is-visible'),
 		delay: config.get('preview.hoverDelay'),
 		cursor: config.get('preview.cursorIndicator'),
 		resolve: element =>
 		{
-			if(element.dataset.mediaType === 'image') return { type: 0 };
+			if(element.dataset.mediaType === 'image' && !table.classList.contains('gridView')) return { type: 0 };
 			if(element.dataset.mediaType === 'video') return { type: 1 };
 			return null;
 		},
