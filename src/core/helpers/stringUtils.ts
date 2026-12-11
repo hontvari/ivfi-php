@@ -55,6 +55,12 @@ export const identifyExtension = (
 	return null;
 };
 
+export const encodeMediaUrl = (url: string, encodeAll: boolean): string =>
+{
+	const encoded = encodeAll ? url.replace('#', '%23').replace('?', '%3F') : encodeURI(url);
+	return encoded.replace('+', '%2B');
+};
+
 /**
  * Strips `?` and anything that follows from a URL
  */

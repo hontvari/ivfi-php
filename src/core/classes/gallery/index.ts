@@ -20,7 +20,7 @@ import { getAudioVolume, saveAudioVolume } from '../../helpers/audioVolume';
 /** Classes */
 import optimizeClass from './../optimize';
 /** Helpers */
-import { DOM, debounce } from '../../helpers';
+import { DOM, debounce, encodeMediaUrl } from '../../helpers';
 /** Stylesheet */
 import '../../../css/gallery.scss';
 
@@ -307,23 +307,6 @@ export default class galleryClass
 		}, height);
 
 		return height > window.innerHeight;
-	}
-
-	/**
-	 * Encodes a URL
-	 */
-	private encodeUrl = (input: string): string => 
-	{
-		let encoded = !this.options.encodeAll ? encodeURI(input) : input;
-
-		if(this.options.encodeAll)
-		{
-			encoded = encoded.replace('#', '%23').replace('?', '%3F');
-		}
-
-		encoded = encoded.replace('+', '%2B');
-
-		return encoded;
 	}
 
 	/**
@@ -757,7 +740,7 @@ export default class galleryClass
 	 */
 	private getReverseOptions = (url: string): object =>
 	{
-		url = this.encodeUrl(document.location.origin + url);
+		url = encodeMediaUrl(document.location.origin + url, this.options.encodeAll);
 
 		const reverseObj = {};
 
@@ -885,7 +868,7 @@ export default class galleryClass
 				':scope > div.galleryBar > div.galleryBarLeft'
 			);
 
-			const url: string = this.encodeUrl(item.url);
+			const url: string = encodeMediaUrl(item.url, this.options.encodeAll);
 
 			DOM.attributes.set(download, {
 				filename: item.name,
@@ -1230,7 +1213,7 @@ export default class galleryClass
 
 		item = this.items[index];
 
-		const encodedItemSource = this.encodeUrl(item.url);
+		const encodedItemSource = encodeMediaUrl(item.url, this.options.encodeAll);
 		const audioStartTime = this.audioResume?.src === encodedItemSource ? this.audioResume.time : 0;
 		this.audioResume = null;
 
@@ -1684,7 +1667,7 @@ export default class galleryClass
 			if(!item?.url) return;
 			event.preventDefault();
 			const keyboard = event.clientX === 0 && event.clientY === 0;
-			showFileContextMenu({ name: item.name, url: this.encodeUrl(item.url) }, row,
+			showFileContextMenu({ name: item.name, url: encodeMediaUrl(item.url, this.options.encodeAll) }, row,
 				keyboard ? null : { x: event.clientX, y: event.clientY }, keyboard);
 		}, {
 			onAdd: this.removeOnUnbind

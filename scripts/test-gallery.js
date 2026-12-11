@@ -101,6 +101,53 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		assert.equal(await images.last().isVisible(), false);
 	});
 
+	for(const encodeAll of [false, true]) {
+		await t.test(`grid and gallery open the same image (encode_all=${encodeAll})`, async t => {
+			const name = encodeAll ? 'photo#one.svg' : 'photo%20one.svg';
+			const config = join(files, 'indexer.config.php');
+			await writeFile(config, `<?php return ['encode_all' => ${encodeAll}];`);
+			t.after(() => rm(config));
+			for(const [file, width] of [[name, 48], ['photo one.svg', 24]]) {
+				await writeFile(join(files, file), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32"/>`);
+				t.after(() => rm(join(files, file)));
+			}
+			const page = await openPage(t);
+			await visit(page);
+			await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+			const link = page.getByRole('link', { name, exact: true });
+			const thumbnail = await link.locator('img').evaluate(async image => {
+				await image.decode();
+				return { src: image.src, width: image.naturalWidth };
+			});
+			assert.equal(thumbnail.width, 48);
+			await link.click();
+			await page.waitForFunction(src => document.querySelector('.rootGallery .media img')?.src === src, thumbnail.src);
+		});
+	}
+
+	await t.test('optimized rows stay adjacent after resizing in grid view', async t => {
+		const config = join(files, 'indexer.config.php');
+		await writeFile(config, '<?php return [\'performance\' => true];');
+		t.after(() => rm(config));
+		const page = await openPage(t);
+		await visit(page);
+		const rows = page.locator('.tableContainer tr.file.rel-row');
+		await rows.first().waitFor();
+		await page.evaluate(() => document.fonts.ready);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		for(const width of [400, 1280]) {
+			await grid.click();
+			await page.setViewportSize({ width, height: 800 });
+			await grid.click();
+			await page.getByText('Filename', { exact: true }).click();
+			const boxes = await rows.evaluateAll(items => items.map(row => row.getBoundingClientRect().toJSON())
+				.sort((a, b) => a.top - b.top));
+			assert.ok(boxes.length >= 2);
+			for(let i = 1; i < boxes.length; i++)
+				assert.ok(Math.abs(boxes[i].top - boxes[i - 1].bottom) < 1, `Rows must meet at width ${width}`);
+		}
+	});
+
 	await t.test('grid toggles without access to local storage', async t => {
 		const page = await browser.newPage();
 		t.after(() => page.close());

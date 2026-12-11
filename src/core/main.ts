@@ -34,6 +34,7 @@ import {
 	debounce,
 	setVideoVolume,
 	identifyExtension,
+	encodeMediaUrl,
 	stripUrl
 } from './helpers';
 
@@ -171,6 +172,7 @@ const setGridView = (enabled: boolean): void =>
 		{
 			row.classList.remove('rel-row', 'hid-row');
 			row.style.removeProperty('top');
+			delete row._offsetHeight;
 			body.append(row);
 		}
 		table.style.removeProperty('height');
@@ -185,7 +187,7 @@ const setGridView = (enabled: boolean): void =>
 			image.alt = '';
 			image.loading = 'lazy';
 			image.decoding = 'async';
-			image.src = link.href;
+			image.src = encodeMediaUrl(link.getAttribute('href'), config.get('encodeAll'));
 			link.prepend(image);
 		}
 	} else {
