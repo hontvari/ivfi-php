@@ -236,15 +236,51 @@ CONFIG
             '/cover?album=/summer/', '/cover/#slide/', '/preview//?#',
             '/cover%3F%23/?album=/summer/&id=7#intro/',
         ];
+        $config = '<?php return ["processor" => ["item" => function($data) {
+            $file = $data["files"][0];
+            $data["files"] = [];
+            foreach (' . var_export($urls, true) . ' as $url) {
+                $file["url"] = $url;
+                $data["files"][] = $file;
+            }
+            return $data;
+        }]];';
         foreach ($this->variants() as $variant) {
-            foreach ($urls as $url) {
-                $config = '<?php return ["processor" => ["item" => function($data) {'
-                    . '$data["files"][0]["url"] = ' . var_export($url, true) . '; return $data; }]];';
-                foreach (['', '/public', '/0'] as $prefix) {
-                    $response = $this->render($variant, $config, null, ['serverPrepend' => $prefix]);
+            foreach (['', '/public', '/0'] as $prefix) {
+                $response = $this->render($variant, $config, null, ['serverPrepend' => $prefix]);
+                foreach ($urls as $url) {
                     $href = htmlspecialchars($prefix . $url, ENT_QUOTES, 'UTF-8');
                     self::assertStringContainsString('href="' . $href . '"', $response['body']);
                 }
+            }
+        }
+    }
+
+    public function testProcessorReceivesLegacyUrlsAndCanEncodeItsOwnLinks(): void
+    {
+        $names = ['cover photo.jpg', 'cover%20photo.jpg', 'cover#2.jpg'];
+        if (PHP_OS_FAMILY !== 'Windows') $names[] = 'cover?.jpg';
+        foreach ($names as $name) file_put_contents($this->root . '/media/' . $name, 'fixture');
+        mkdir($this->root . '/media/album #');
+        foreach ($this->variants() as $variant) {
+            foreach ([false, true] as $encodeAll) {
+                $config = '<?php return ["encode_all" => ' . var_export($encodeAll, true) . ',
+                    "processor" => ["item" => function($data) {
+                        foreach ($data["files"] as &$file) {
+                            $file[1] = $file["url"];
+                            if ($file["url"] === "/cover photo.jpg")
+                                $file["url"] = "/custom/" . rawurlencode(substr($file["url"], 1));
+                        }
+                        $data["directories"][0][1] = $data["directories"][0]["url"];
+                        return $data;
+                    }]];';
+                $html = $this->render($variant, $config)['body'];
+                foreach ($names as $name) {
+                    $label = $encodeAll ? str_replace(['?', '#'], ['%3F', '%23'], $name) : $name;
+                    $href = ($name === 'cover photo.jpg' ? '/custom/' : '/') . rawurlencode($name);
+                    self::assertStringContainsString('href="' . $href . '" class="preview" data-media-type="image">/' . $label . '</a>', $html);
+                }
+                self::assertStringContainsString('href="/album%20%23/">[/album #]</a>', $html);
             }
         }
     }

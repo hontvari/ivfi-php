@@ -267,7 +267,7 @@ Shows generation time and optional project credits.
 |-----|------|---------|-------------|
 | `processor` | Bool/Array | `false` | Modify listing data with PHP callbacks. See [processor](processor.md).
 | `single_page` | Bool | `false` | Enables navigation between folders without forcing a page reload (experimental).
-| `encode_all` | Bool | `false` | Accepted for compatibility. Filesystem names, including literal `%`, `?` and `#`, are always URL-encoded.
+| `encode_all` | Bool | `false` | Escape `?` and `#` in file URLs passed to `processor.item`. Links to scanned files are always URL-encoded.
 | `allow_unsafe_readme` | Bool | `false` | Allow HTML and unsafe links in [README previews](extras.md#readme-support). Trusted files only.
 | `allow_direct_access` | Bool | `false` | Whether direct access to the `indexer.php` should be allowed or not.
 | `path_checking` | String | `strict` | Use `strict` to keep resolved directory paths inside the media root. `weak` also allows symlinks to directories outside it.

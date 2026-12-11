@@ -115,10 +115,9 @@ createOverlayScrollbar(window, {
 data.layer.main.update();
 
 const table = selector.use('TABLE') as HTMLElement;
-let optimizer: optimizeClass;
-const enableListOptimization = (): void =>
+/* Enable performance mode */
+if(config.get('performance'))
 {
-	if(!config.get('performance') || !table.isConnected || table.classList.contains('gridView') || optimizer?.enabled) return;
 	/* Called on row change, updates index properties (for media indexing) */
 	const onRowChange = (rows: Array<ITableRowMI>): void | boolean =>
 	{
@@ -134,45 +133,36 @@ const enableListOptimization = (): void =>
 		}
 	};
 
-	optimizer = new optimizeClass({
-		page: data.layer.main,
-		table,
-		scope: [window, 'scrollY'],
-		padding: 0, /* Top padding offset */
-		on: {
-			rowChange: onRowChange
-		}
-	});
-	data.instances.optimize.main = optimizer;
-	/* Font swaps can change row heights after the initial measurement. */
-	if(document.fonts && document.fonts.status === 'loading')
+	setTimeout(() =>
 	{
-		void document.fonts.ready.then(() =>
+		requestAnimationFrame((): void =>
 		{
-			if(table.isConnected && optimizer?.enabled) optimizer.remeasure();
+			if(!table.isConnected) return;
+			const optimizer = new optimizeClass({
+				page: data.layer.main,
+				table,
+				scope: [window, 'scrollY'],
+				padding: 0, /* Top padding offset */
+				on: {
+					rowChange: onRowChange
+				}
+			});
+			data.instances.optimize.main = optimizer;
+			onPageReplace(() => optimizer.destroy());
+			/* Font swaps can change row heights after the initial measurement. */
+			if(document.fonts && document.fonts.status === 'loading')
+			{
+				void document.fonts.ready.then(() =>
+				{
+					if(table.isConnected && optimizer.enabled) optimizer.remeasure();
+				});
+			}
 		});
-	}
-	if(table.querySelector('tr.filtered')) optimizer.remeasure();
-};
-onPageReplace(() => optimizer?.destroy());
-if(config.get('performance')) requestAnimationFrame(enableListOptimization);
+	}, 1);
+}
 
 const setGridView = (enabled: boolean): void =>
 {
-	if(enabled && optimizer?.enabled)
-	{
-		// The optimized list positions rows individually, sometimes in a different order from the DOM.
-		optimizer.destroy();
-		const body = table.querySelector('tbody');
-		for(const row of optimizer.rows)
-		{
-			row.classList.remove('rel-row', 'hid-row');
-			row.style.removeProperty('top');
-			delete row._offsetHeight;
-			body.append(row);
-		}
-		table.style.removeProperty('height');
-	}
 	table.classList.toggle('gridView', enabled);
 	if(enabled)
 	{
@@ -186,8 +176,6 @@ const setGridView = (enabled: boolean): void =>
 			image.src = link.href;
 			link.prepend(image);
 		}
-	} else {
-		enableListOptimization();
 	}
 };
 

@@ -123,18 +123,23 @@ main.toolbar.create = (setGridView) =>
 		icon: 'filter',
 		label: `Search files and folders (${/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+F)`,
 		run: () => data.components.filter.toggle()
-	}, {
-		icon: 'grid',
-		label: 'Thumbnail grid',
-		run: event =>
-		{
-			const button = event.currentTarget as HTMLButtonElement;
-			const enabled = button.getAttribute('aria-pressed') !== 'true';
-			setGridView(enabled);
-			button.setAttribute('aria-pressed', String(enabled));
-			writePreference('gridView', String(enabled));
-		}
 	}];
+
+	if(!config.get('performance'))
+	{
+		actions.push({
+			icon: 'grid',
+			label: 'Thumbnail grid',
+			run: event =>
+			{
+				const button = event.currentTarget as HTMLButtonElement;
+				const enabled = button.getAttribute('aria-pressed') !== 'true';
+				setGridView(enabled);
+				button.setAttribute('aria-pressed', String(enabled));
+				writePreference('gridView', String(enabled));
+			}
+		});
+	}
 
 	if(config.get('gallery.enabled') === true)
 	{

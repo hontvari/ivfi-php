@@ -12,23 +12,17 @@ export type RowSelection = {
 
 function gridNeighbor(row: HTMLElement, rows: HTMLElement[], key: string): HTMLElement
 {
-	const vertical = key === 'ArrowUp' || key === 'ArrowDown';
-	const axis = vertical ? 'offsetTop' : 'offsetLeft';
-	const crossAxis = vertical ? 'offsetLeft' : 'offsetTop';
-	const direction = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
-	const start = row[axis], line = row[crossAxis];
-	let nearest = row, distance = Infinity;
-	for(const candidate of rows)
+	const index = rows.indexOf(row);
+	const grid = getComputedStyle(row.parentElement);
+	if(key === 'ArrowUp' || key === 'ArrowDown')
 	{
-		if(candidate[crossAxis] !== line) continue;
-		const delta = (candidate[axis] - start) * direction;
-		if(delta > 0 && delta < distance)
-		{
-			nearest = candidate;
-			distance = delta;
-		}
+		const columns = grid.gridTemplateColumns.split(' ').length;
+		return rows[index + (key === 'ArrowUp' ? -columns : columns)] || row;
 	}
-	return nearest;
+
+	const forward = (key === 'ArrowRight') !== (grid.direction === 'rtl');
+	const next = rows[index + (forward ? 1 : -1)];
+	return next && next.offsetTop === row.offsetTop ? next : row;
 }
 
 /** Selection by row element */

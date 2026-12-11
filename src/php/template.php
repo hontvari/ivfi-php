@@ -843,6 +843,8 @@ class Indexer extends Helpers
 
   private $processor;
 
+  private $encodeAll;
+
   private $debug;
 
   function __construct($path, $options = [])
@@ -861,6 +863,8 @@ class Indexer extends Helpers
 
     $prefix = trim($options['path']['prepend'] ?? '', '/');
     $this->pathPrepend = $prefix === '' ? '' : '/' . $prefix;
+
+    $this->encodeAll = $options['encode_all'];
 
     /* Declare array for optional processing of data */
     $this->processor = [
@@ -1001,6 +1005,38 @@ class Indexer extends Helpers
     }
 
     $this->format['date'] = $options['format']['date'];
+  }
+
+  /** Call processors with the listing URLs they expect, keeping the browser URL of each unchanged source. */
+  private function applyProcessor(&$data)
+  {
+    $prefix = self::joinUrlPaths($this->requested, '/');
+    $defaults = [];
+    foreach(['files', 'directories'] as $group)
+    {
+      foreach($data[$group] as &$item)
+      {
+        $url = $prefix . $item[1];
+        if($group === 'files' && $this->encodeAll) $url = str_replace(['?', '#'], ['%3F', '%23'], $url);
+        if($url !== $item['url'])
+        {
+          $defaults[$item[0]] = [$url, $item['url']];
+          $item['url'] = $url;
+        }
+      }
+      unset($item);
+    }
+
+    $data = $this->processor['item']($data, $this);
+    foreach(['files', 'directories'] as $group)
+    {
+      foreach($data[$group] as &$item)
+      {
+        $default = $defaults[$item[0]] ?? null;
+        if($default !== null && $item['url'] === $default[0]) $item['url'] = $default[1];
+      }
+      unset($item);
+    }
   }
 
   /** Mount a local link under the public prefix, preserving the processor's file URL. */
@@ -1307,7 +1343,7 @@ class Indexer extends Helpers
     /* Pass data to processor if it is set */
     if($this->processor['item'])
     {
-      $data = $this->processor['item']($data, $this);
+      $this->applyProcessor($data);
     }
 
     /* Sort items server-side */
@@ -1863,6 +1899,7 @@ try
           'extensions' => $config['extensions'],
           'path_checking' => strtolower($config['path_checking']),
           'processor' => $config['processor'],
+          'encode_all' => $config['encode_all'],
           'debug' => $config['debug'],
           'allow_direct_access' => $config['allow_direct_access']
       ]

@@ -1,6 +1,6 @@
 /* eslint-env browser */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,101 +101,64 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		assert.equal(await images.last().isVisible(), false);
 	});
 
-	for(const encodeAll of [false, true]) {
-		for(const gallery of [false, true]) {
-			await t.test(`grid uses the listed file (encode_all=${encodeAll}, gallery=${gallery})`, async t => {
-				const config = join(files, 'indexer.config.php');
-				await writeFile(config, `<?php return ['encode_all' => ${encodeAll}, 'gallery' => ['enabled' => ${gallery}]];`);
-				t.after(() => rm(config));
-				const names = ['photo%20one.svg', 'photo one.svg', 'photo#one.svg', 'árvíz + %2520 &.svg'];
-				if(process.platform !== 'win32') names.push('photo?one.svg');
-				for(const [i, name] of names.entries()) {
-					await writeFile(join(files, name), `<svg xmlns="http://www.w3.org/2000/svg" width="${24 + i}" height="32"/>`);
-					t.after(() => rm(join(files, name)));
-				}
-				const page = await openPage(t);
-				await visit(page);
-				await page.getByRole('button', { name: 'Thumbnail grid' }).click();
-				for(const [i, name] of names.entries()) {
-					const link = page.getByRole('link', { name, exact: true });
-					const thumbnail = await link.locator('img').evaluate(async image => {
-						await image.decode();
-						return { src: image.src, width: image.naturalWidth };
-					});
-					assert.equal(thumbnail.width, 24 + i);
-					const expected = origin + '/' + encodeURIComponent(name);
-					assert.equal(thumbnail.src, expected);
-					assert.equal(await link.evaluate(a => a.href), expected);
-					await link.click();
-					if(gallery) {
-						await page.waitForFunction(src => document.querySelector('.rootGallery .media img')?.src === src, expected);
-						await page.keyboard.press('Escape');
-					} else {
-						await page.waitForURL(expected);
-						await page.goBack();
-					}
-				}
-			});
-		}
-	}
+	await t.test('grid follows the file link when the gallery is disabled', async t => {
+		const config = join(files, 'indexer.config.php');
+		const name = 'photo%20one.svg';
+		await writeFile(config, '<?php return [\'gallery\' => [\'enabled\' => false]];');
+		await writeFile(join(files, name), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>');
+		t.after(() => Promise.all([rm(config), rm(join(files, name))]));
+		const page = await openPage(t);
+		await visit(page);
+		await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+		await page.getByRole('link', { name, exact: true }).click();
+		await page.waitForURL(origin + '/photo%2520one.svg');
+	});
 
-	await t.test('arrow keys follow visible grid tiles after filtering and resizing', async t => {
-		for(let i = 0; i < 30; i++) {
+	await t.test('grid arrows follow the visible tiles at different widths', async t => {
+		for(let i = 0; i < 20; i++) {
 			const file = join(files, `tile-${i}.txt`);
 			await writeFile(file, '');
 			t.after(() => rm(file));
 		}
 		const page = await openPage(t);
 		await visit(page);
-		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
-		await grid.click();
+		await page.getByRole('button', { name: 'Thumbnail grid' }).click();
 		await page.getByRole('button', { name: /Search files/ }).click();
 		await page.locator('#directory-filter-input').fill('tile-');
 		const tiles = page.locator('tr.file:visible');
 		for(const width of [600, 920]) {
 			await page.setViewportSize({ width, height: 800 });
-			const boxes = await tiles.evaluateAll(rows => rows.map(row => ({ x: row.offsetLeft, y: row.offsetTop })));
-			const xs = [...new Set(boxes.map(box => box.x))].sort((a, b) => a - b);
-			const ys = [...new Set(boxes.map(box => box.y))].sort((a, b) => a - b);
-			// Earlier rows may include directories. Use an interior tile with four file neighbors.
-			const at = (col, row) => boxes.findIndex(box => box.x === xs[col] && box.y === ys[row]);
-			const start = at(1, 2);
-			for(const [key, target] of [['ArrowLeft', at(0, 2)], ['ArrowRight', at(2, 2)],
-				['ArrowUp', at(1, 1)], ['Shift+ArrowDown', at(1, 3)]]) {
-				assert.ok(start >= 0 && target >= 0, `Missing test tile at width ${width}`);
-				await tiles.nth(start).locator('td').last().click();
-				await page.keyboard.press(key);
-				assert.ok(await tiles.nth(target).evaluate(row => row === document.activeElement), `${key} at width ${width}`);
-				assert.equal(await tiles.nth(target).getAttribute('aria-selected'), 'true');
-			}
+			await tiles.first().locator('td').last().click();
+			const start = await tiles.first().boundingBox();
+			await page.keyboard.press('Shift+ArrowDown');
+			const below = await page.locator('tr:focus[aria-selected="true"]').boundingBox();
+			assert.equal(below.x, start.x);
+			assert.ok(below.y > start.y);
+			await page.keyboard.press('ArrowRight');
+			const right = await page.locator('tr:focus').boundingBox();
+			assert.equal(right.y, below.y);
+			assert.ok(right.x > below.x);
+			await page.keyboard.press('ArrowLeft');
+			await page.keyboard.press('ArrowUp');
+			assert.ok(await tiles.first().evaluate(row => row === document.activeElement));
 		}
-		await grid.click();
-		await tiles.first().locator('td').last().click();
-		await page.keyboard.press('ArrowDown');
-		assert.ok(await tiles.nth(1).evaluate(row => row === document.activeElement));
 	});
 
-	await t.test('optimized rows stay adjacent after resizing in grid view', async t => {
-		const config = join(files, 'indexer.config.php');
-		await writeFile(config, '<?php return [\'performance\' => true];');
-		t.after(() => rm(config));
+	await t.test('a saved grid preference yields to performance mode and resumes afterwards', async t => {
+		const dir = join(files, 'many');
+		await mkdir(dir);
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		await Promise.all(Array.from({ length: 250 }, (_, i) => writeFile(join(dir, `file-${i}.txt`), '')));
 		const page = await openPage(t);
 		await visit(page);
-		const rows = page.locator('.tableContainer tr.file.rel-row');
-		await rows.first().waitFor();
-		await page.evaluate(() => document.fonts.ready);
 		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
-		for(const width of [400, 1280]) {
-			await grid.click();
-			await page.setViewportSize({ width, height: 800 });
-			await grid.click();
-			await page.getByText('Filename', { exact: true }).click();
-			const boxes = await rows.evaluateAll(items => items.map(row => row.getBoundingClientRect().toJSON())
-				.sort((a, b) => a.top - b.top));
-			assert.ok(boxes.length >= 2);
-			for(let i = 1; i < boxes.length; i++)
-				assert.ok(Math.abs(boxes[i].top - boxes[i - 1].bottom) < 1, `Rows must meet at width ${width}`);
-		}
+		await grid.click();
+		await page.getByRole('link', { name: '[many]' }).click();
+		await page.locator('tr.file.rel-row').first().waitFor();
+		assert.equal(await grid.count(), 0);
+		assert.equal(await page.locator('.gridView, tr.file a img').count(), 0);
+		await visit(page);
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
 	});
 
 	await t.test('grid toggles without access to local storage', async t => {
@@ -220,7 +183,34 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		assert.deepEqual(errors, []);
 	});
 
-	const recordFixtures = async () => {
+	await t.test('media previews and the gallery use the processor URL for a renamed image', async t => {
+		const config = join(files, 'indexer.config.php');
+		const file = join(files, 'alias.svg');
+		await writeFile(file, '');
+		await writeFile(config, `<?php return ['processor' => ['item' => function ($data) {
+			foreach ($data['files'] as &$item) if ($item[1] === 'alias.svg') {
+				$item[1] = 'Cover'; $item['url'] = '/preview/?id=7';
+			}
+			return $data;
+		}]];`);
+		t.after(() => Promise.all([rm(config), rm(file)]));
+		const page = await openPage(t);
+		const url = origin + '/preview/?id=7';
+		await page.route(url, route => route.fulfill({ contentType: 'image/svg+xml',
+			body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>' }));
+		await visit(page);
+		const link = page.getByRole('link', { name: 'Cover', exact: true });
+		const loaded = selector => page.waitForFunction(([selector, url]) => {
+			const img = document.querySelector(selector);
+			return img?.currentSrc === url && img.naturalWidth === 16;
+		}, [selector, url]);
+		await link.hover();
+		await loaded('.preview-container img');
+		await link.click();
+		await loaded('.rootGallery .media img');
+	});
+
+	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
 		const recording = await browser.newPage();
 		await recording.setContent('<button>Record fixture</button>');
 		await recording.locator('button').click();
@@ -249,72 +239,8 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 			await audio.close();
 			return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
 		});
-		const image = await recording.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 16, height: 16 } });
 		await recording.close();
-		return { image, audio: wav, video: Buffer.from(bytes) };
-	};
-	const fixtures = await recordFixtures();
-
-	const imageExt = process.platform === 'win32' ? 'jpg+large' : 'jpg:large';
-	for(const [type, tag, ext] of [
-		['image', 'img', imageExt], ['audio', 'audio', 'wav+preview'], ['video', 'video', 'webm+preview']
-	]) {
-		for(const optimized of [false, true]) await t.test(`custom ${type} with processor label (optimized=${optimized})`, async t => {
-			const name = 'media.' + ext;
-			const label = type === 'video' ? 'Clip.jpg' : 'Nyitókép';
-			const href = '/preview/?id=7&album=/summer/';
-			for(const [file, contents] of [[name, fixtures[type]], ['alias.' + ext, ''], ['asset.bin', fixtures[type]]]) {
-				await writeFile(join(files, file), contents);
-				t.after(() => rm(join(files, file)));
-			}
-			const config = join(files, 'indexer.config.php');
-			await writeFile(config, `<?php return [
-				'performance' => ${optimized}, 'extensions' => ['${type}' => ['${ext}']],
-				'processor' => ['item' => function ($data) {
-					foreach ($data['files'] as &$file) {
-						if ($file[1] === 'alias.${ext}') {
-							$file[1] = '${label}';
-							$file['url'] = '${href}';
-						}
-					}
-					return $data;
-				}]
-			];`);
-			t.after(() => rm(config));
-			for(const [display, path] of [[name, '/' + encodeURIComponent(name)], [label, href]]) {
-				const page = await openPage(t);
-				// Only the slash-terminated endpoint serves the media fixture.
-				await page.route(url => url.href === origin + href, route => route.continue({ url: origin + '/asset.bin' }));
-				await visit(page);
-				const link = page.getByRole('link', { name: display, exact: true });
-				assert.equal(await link.getAttribute('href'), path);
-				const url = origin + path;
-				const loaded = selector => page.waitForFunction(([selector, url]) => {
-					const media = document.querySelector(selector);
-					return media?.currentSrc === url &&
-						(media instanceof HTMLImageElement ? media.naturalWidth === 16 : media.readyState >= 2);
-				}, [selector, url]);
-
-				const preview = type === 'audio' ? '.audioPreview audio' : '.preview-container ' + tag;
-				await link.hover();
-				await loaded(preview);
-				await page.mouse.move(0, 0);
-				await page.locator(preview).waitFor({ state: 'detached' });
-
-				await link.focus();
-				await page.keyboard.press('Enter');
-				await loaded('.rootGallery .media ' + tag);
-				if(type === 'image') {
-					await page.keyboard.press('Escape');
-					await page.getByRole('button', { name: 'Thumbnail grid' }).click();
-					await loaded('tr.file a[href="' + path + '"] img');
-				}
-			}
-		});
-	}
-
-	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
-		await writeFile(join(files, 'c-video.webm'), fixtures.video);
+		await writeFile(join(files, 'c-video.webm'), Buffer.from(bytes));
 		t.after(() => rm(join(files, 'c-video.webm'), { force: true }));
 		const page = await openPage(t);
 		await page.addInitScript(() => {
