@@ -262,7 +262,7 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		for(const optimized of [false, true]) await t.test(`custom ${type} with processor label (optimized=${optimized})`, async t => {
 			const name = 'media.' + ext;
 			const label = type === 'video' ? 'Clip.jpg' : 'Nyitókép';
-			const href = '/asset.bin?album=/summer/';
+			const href = '/preview/?id=7&album=/summer/';
 			for(const [file, contents] of [[name, fixtures[type]], ['alias.' + ext, ''], ['asset.bin', fixtures[type]]]) {
 				await writeFile(join(files, file), contents);
 				t.after(() => rm(join(files, file)));
@@ -283,8 +283,11 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 			t.after(() => rm(config));
 			for(const [display, path] of [[name, '/' + encodeURIComponent(name)], [label, href]]) {
 				const page = await openPage(t);
+				// Only the slash-terminated endpoint serves the media fixture.
+				await page.route(url => url.href === origin + href, route => route.continue({ url: origin + '/asset.bin' }));
 				await visit(page);
 				const link = page.getByRole('link', { name: display, exact: true });
+				assert.equal(await link.getAttribute('href'), path);
 				const url = origin + path;
 				const loaded = selector => page.waitForFunction(([selector, url]) => {
 					const media = document.querySelector(selector);

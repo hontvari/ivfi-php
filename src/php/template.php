@@ -859,16 +859,8 @@ class Indexer extends Helpers
       $this->relative = dirname(__FILE__);
     }
 
-    if(isset($options['path']['prepend'])
-      && $options['path']['prepend'] !== NULL
-      && strlen($options['path']['prepend']) >= 1)
-    {
-      $this->pathPrepend = ltrim(
-        rtrim($options['path']['prepend'], '/'), '/'
-      );
-    } else {
-      $this->pathPrepend = NULL;
-    }
+    $prefix = trim($options['path']['prepend'] ?? '', '/');
+    $this->pathPrepend = $prefix === '' ? '' : '/' . $prefix;
 
     /* Declare array for optional processing of data */
     $this->processor = [
@@ -1011,21 +1003,17 @@ class Indexer extends Helpers
     $this->format['date'] = $options['format']['date'];
   }
 
-  /**
-   * Handles pathing by taking any potential prepending into mind
-   *
-   * @param String    $path    A path
-   * @param Boolean   $isDir   Whether the path should be treated as a directory
-   * 
-   * @return String
-   */ 
-  private function handlePathing($path, $isDir = true)
+  /** Mount a local link under the public prefix, preserving the processor's file URL. */
+  private function publicHref($href)
   {
-    $end = strcspn($path, '?#');
-    $suffix = substr($path, $end);
-    $path = trim(substr($path, 0, $end), '/');
-    $prefix = $this->pathPrepend ? '/' . $this->pathPrepend : '';
-    return $prefix . '/' . $path . ($isDir && $path !== '' ? '/' : '') . $suffix;
+    return $this->pathPrepend . '/' . ltrim($href, '/');
+  }
+
+  private function directoryHref($href)
+  {
+    $end = strcspn($href, '?#');
+    $path = rtrim(substr($href, 0, $end), '/') . '/';
+    return $this->publicHref($path . substr($href, $end));
   }
 
   /**
@@ -1067,7 +1055,7 @@ class Indexer extends Helpers
 
       /** File name anchor attributes */
       $anchorAttributes = [
-        'href' => $this->handlePathing($fileUrl, false)
+        'href' => $this->publicHref($fileUrl)
       ];
 
       /** Mark supported media for previews, filtering, and the gallery. */
@@ -1129,7 +1117,7 @@ class Indexer extends Helpers
     foreach($directories as $dir)
     {
       /** Directory URL */
-      $url = $this->handlePathing($dir['url'], true);
+      $url = $this->directoryHref($dir['url']);
 
       /** Directory size */
       $size = $this->directorySizes['enabled']
@@ -1207,7 +1195,7 @@ class Indexer extends Helpers
 
     /** Parent variables */
     $parentDirectory = dirname($directory);
-    $parentHref = $this->handlePathing(self::encodeUrlPath($parentDirectory), true);
+    $parentHref = $this->directoryHref(self::encodeUrlPath($parentDirectory));
 
     if($this->pathPrepend)
     {
@@ -1432,7 +1420,7 @@ class Indexer extends Helpers
       'href' => '/'
     ], '/');
 
-	  $path = $this->handlePathing(self::encodeUrlPath($path), true);
+    $path = $this->directoryHref(self::encodeUrlPath($path));
 
     $items = explode('/', ltrim($path, '/'));
 

@@ -19,7 +19,7 @@ Use `processor.item` to modify listing data before sorting and rendering. The ca
 The preview and gallery use `type[0]` to select the player even when the displayed name or URL changes.
 Use the name for display and the URL as-is for links. The indexer encodes scanned path segments before calling
 the processor. For directories, supply only the encoded path, e.g. `/albums/Summer%202026`. The indexer adds
-the trailing slash. Use query strings and fragments only on file links.
+the trailing slash. File links keep their trailing slashes, query strings and fragments under the public prefix.
 
 For example, hide displayed file sizes:
 

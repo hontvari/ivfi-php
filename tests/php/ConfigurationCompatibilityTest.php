@@ -229,20 +229,21 @@ CONFIG
             self::assertStringContainsString('>processed.webp</a>', $response['body']);
         }
     }
-    public function testProcessorFileUrlsKeepTheirQueryAndFragment(): void
+    public function testProcessorFileUrlsArePreservedUnderThePublicPrefix(): void
     {
-        $cases = [
-            '/cover?album=/summer/' => '/cover?album=/summer/',
-            '/cover/#slide/' => '/cover#slide/',
-            '/cover%3F%23/?album=/summer/#intro/' => '/cover%3F%23?album=/summer/#intro/',
+        $urls = [
+            '/preview/?id=7', '/preview?id=7', '/preview/', '/preview',
+            '/cover?album=/summer/', '/cover/#slide/', '/preview//?#',
+            '/cover%3F%23/?album=/summer/&id=7#intro/',
         ];
         foreach ($this->variants() as $variant) {
-            foreach ($cases as $url => $expected) {
+            foreach ($urls as $url) {
                 $config = '<?php return ["processor" => ["item" => function($data) {'
                     . '$data["files"][0]["url"] = ' . var_export($url, true) . '; return $data; }]];';
-                foreach (['', '/public'] as $prefix) {
+                foreach (['', '/public', '/0'] as $prefix) {
                     $response = $this->render($variant, $config, null, ['serverPrepend' => $prefix]);
-                    self::assertStringContainsString('href="' . $prefix . $expected . '"', $response['body']);
+                    $href = htmlspecialchars($prefix . $url, ENT_QUOTES, 'UTF-8');
+                    self::assertStringContainsString('href="' . $href . '"', $response['body']);
                 }
             }
         }
