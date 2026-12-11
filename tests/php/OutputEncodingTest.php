@@ -133,8 +133,48 @@ final class OutputEncodingTest extends TestCase
         self::assertSame('Index of /' . $name . '/', $page->evaluate('string(//title)'));
         self::assertSame($prefix, $page->evaluate('string(//div[@class="path"]/a[2])'));
         self::assertSame('/' . $name . '/', $page->evaluate('string(//div[@class="path"]/a[3])'));
-        self::assertSame('/' . $prefix . '/' . $name, $page->evaluate('string(//div[@class="path"]/a[3]/@href)'));
+        self::assertSame('/' . $prefix . '/' . rawurlencode($name), $page->evaluate('string(//div[@class="path"]/a[3]/@href)'));
         self::assertSame('/' . $prefix . '/' . $name . '/photo.jpg', rawurldecode($page->evaluate('string(//tr[@class="file"]/td[1]/a/@href)')));
+    }
+
+    public function testNavigationUsesEncodedPathsAndDisplaysOriginalNames(): void
+    {
+        $parent = 'Árvíz #? %20';
+        $child = '100% & +';
+        $path = '/' . rawurlencode($parent) . '/' . rawurlencode($child) . '/';
+        $this->fixture($parent);
+        $this->fixture("$parent/$child");
+        $this->fixture("$parent/$child/photo%20one.svg", 'percent');
+        $this->fixture("$parent/$child/photo one.svg", 'space');
+        $this->fixture("$parent/$child/dir#1");
+        $page = $this->render($path . '?sort=name', '/public');
+        self::assertSame("Index of /$parent/$child/", $page->evaluate('string(//title)'));
+        self::assertSame('/public/' . rawurlencode($parent) . '/', $page->evaluate('string(//tr[@class="parent"]/td/a/@href)'));
+        self::assertSame('/public' . rtrim($path, '/'), $page->evaluate('string(//div[@class="path"]/a[last()]/@href)'));
+        self::assertSame('/public' . $path . 'dir%231/', $page->evaluate('string(//tr[@class="directory"]/td/a/@href)'));
+        foreach ($page->query('//tr[@class="file"]/td[1]/a') as $link) {
+            self::assertSame('/public' . $path . rawurlencode($link->textContent), $link->getAttribute('href'));
+        }
+    }
+
+    public function testZeroFileNameUnderProxyPrefix(): void
+    {
+        $this->fixture('0', 'zero');
+        $page = $this->render('/', '/public');
+        self::assertSame('/public/0', $page->evaluate('string(//tr[@class="file"]/td[1]/a/@href)'));
+    }
+
+    public function testDiscoveredThemeNamesAreLiteralPathSegments(): void
+    {
+        $this->fixture('themes');
+        $this->fixture('themes/Sky.[1] #');
+        $this->fixture('themes/Sky.[1] #/Sky.[1] #.css', 'body {}');
+        $this->fixture('themes/white%20light.css', 'body {}');
+        $page = $this->render(config: ['style' => ['themes' => ['path' => '/themes/']]]);
+        $config = json_decode($page->evaluate('string(//script[@id="__IVFI_DATA__"])'), true, 512, JSON_THROW_ON_ERROR);
+        $pool = $config['style']['themes']['pool'];
+        self::assertSame('/themes/Sky.%5B1%5D%20%23/Sky.%5B1%5D%20%23.css', $pool['sky.[1] #']['path']);
+        self::assertSame('/themes/white%2520light.css', $pool['white%20light']['path']);
     }
 
     public function testMetadataAndEmbeddedJsonPreserveValuesWithoutCreatingMarkup(): void

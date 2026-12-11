@@ -102,28 +102,77 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 	});
 
 	for(const encodeAll of [false, true]) {
-		await t.test(`grid and gallery open the same image (encode_all=${encodeAll})`, async t => {
-			const name = encodeAll ? 'photo#one.svg' : 'photo%20one.svg';
-			const config = join(files, 'indexer.config.php');
-			await writeFile(config, `<?php return ['encode_all' => ${encodeAll}];`);
-			t.after(() => rm(config));
-			for(const [file, width] of [[name, 48], ['photo one.svg', 24]]) {
-				await writeFile(join(files, file), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32"/>`);
-				t.after(() => rm(join(files, file)));
-			}
-			const page = await openPage(t);
-			await visit(page);
-			await page.getByRole('button', { name: 'Thumbnail grid' }).click();
-			const link = page.getByRole('link', { name, exact: true });
-			const thumbnail = await link.locator('img').evaluate(async image => {
-				await image.decode();
-				return { src: image.src, width: image.naturalWidth };
+		for(const gallery of [false, true]) {
+			await t.test(`grid uses the listed file (encode_all=${encodeAll}, gallery=${gallery})`, async t => {
+				const config = join(files, 'indexer.config.php');
+				await writeFile(config, `<?php return ['encode_all' => ${encodeAll}, 'gallery' => ['enabled' => ${gallery}]];`);
+				t.after(() => rm(config));
+				const names = ['photo%20one.svg', 'photo one.svg', 'photo#one?.svg', 'árvíz + %2520 &.svg'];
+				for(const [i, name] of names.entries()) {
+					await writeFile(join(files, name), `<svg xmlns="http://www.w3.org/2000/svg" width="${24 + i}" height="32"/>`);
+					t.after(() => rm(join(files, name)));
+				}
+				const page = await openPage(t);
+				await visit(page);
+				await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+				for(const [i, name] of names.entries()) {
+					const link = page.getByRole('link', { name, exact: true });
+					const thumbnail = await link.locator('img').evaluate(async image => {
+						await image.decode();
+						return { src: image.src, width: image.naturalWidth };
+					});
+					assert.equal(thumbnail.width, 24 + i);
+					const expected = origin + '/' + encodeURIComponent(name);
+					assert.equal(thumbnail.src, expected);
+					assert.equal(await link.evaluate(a => a.href), expected);
+					await link.click();
+					if(gallery) {
+						await page.waitForFunction(src => document.querySelector('.rootGallery .media img')?.src === src, expected);
+						await page.keyboard.press('Escape');
+					} else {
+						await page.waitForURL(expected);
+						await page.goBack();
+					}
+				}
 			});
-			assert.equal(thumbnail.width, 48);
-			await link.click();
-			await page.waitForFunction(src => document.querySelector('.rootGallery .media img')?.src === src, thumbnail.src);
-		});
+		}
 	}
+
+	await t.test('arrow keys follow visible grid tiles after filtering and resizing', async t => {
+		for(let i = 0; i < 30; i++) {
+			const file = join(files, `tile-${i}.txt`);
+			await writeFile(file, '');
+			t.after(() => rm(file));
+		}
+		const page = await openPage(t);
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		await grid.click();
+		await page.getByRole('button', { name: /Search files/ }).click();
+		await page.locator('#directory-filter-input').fill('tile-');
+		const tiles = page.locator('tr.file:visible');
+		for(const width of [600, 920]) {
+			await page.setViewportSize({ width, height: 800 });
+			const boxes = await tiles.evaluateAll(rows => rows.map(row => ({ x: row.offsetLeft, y: row.offsetTop })));
+			const xs = [...new Set(boxes.map(box => box.x))].sort((a, b) => a - b);
+			const ys = [...new Set(boxes.map(box => box.y))].sort((a, b) => a - b);
+			// Earlier rows may include directories. Use an interior tile with four file neighbors.
+			const at = (col, row) => boxes.findIndex(box => box.x === xs[col] && box.y === ys[row]);
+			const start = at(1, 2);
+			for(const [key, target] of [['ArrowLeft', at(0, 2)], ['ArrowRight', at(2, 2)],
+				['ArrowUp', at(1, 1)], ['Shift+ArrowDown', at(1, 3)]]) {
+				assert.ok(start >= 0 && target >= 0, `Missing test tile at width ${width}`);
+				await tiles.nth(start).locator('td').last().click();
+				await page.keyboard.press(key);
+				assert.ok(await tiles.nth(target).evaluate(row => row === document.activeElement), `${key} at width ${width}`);
+				assert.equal(await tiles.nth(target).getAttribute('aria-selected'), 'true');
+			}
+		}
+		await grid.click();
+		await tiles.first().locator('td').last().click();
+		await page.keyboard.press('ArrowDown');
+		assert.ok(await tiles.nth(1).evaluate(row => row === document.activeElement));
+	});
 
 	await t.test('optimized rows stay adjacent after resizing in grid view', async t => {
 		const config = join(files, 'indexer.config.php');

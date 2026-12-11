@@ -20,7 +20,7 @@ import { getAudioVolume, saveAudioVolume } from '../../helpers/audioVolume';
 /** Classes */
 import optimizeClass from './../optimize';
 /** Helpers */
-import { DOM, debounce, encodeMediaUrl } from '../../helpers';
+import { DOM, debounce } from '../../helpers';
 /** Stylesheet */
 import '../../../css/gallery.scss';
 
@@ -154,9 +154,6 @@ export default class galleryClass
 
 		/* Fit content to fill space */
 		data.fitContent = false;
-
-		/* Encode all characters */
-		data.encodeAll = false;
 
 		/* Forced scroll break */
 		data.scrollInterval = 35;
@@ -740,7 +737,7 @@ export default class galleryClass
 	 */
 	private getReverseOptions = (url: string): object =>
 	{
-		url = encodeMediaUrl(document.location.origin + url, this.options.encodeAll);
+		url = encodeURIComponent(new URL(url, document.baseURI).href);
 
 		const reverseObj = {};
 
@@ -868,7 +865,7 @@ export default class galleryClass
 				':scope > div.galleryBar > div.galleryBarLeft'
 			);
 
-			const url: string = encodeMediaUrl(item.url, this.options.encodeAll);
+			const url: string = item.url;
 
 			DOM.attributes.set(download, {
 				filename: item.name,
@@ -1213,13 +1210,12 @@ export default class galleryClass
 
 		item = this.items[index];
 
-		const encodedItemSource = encodeMediaUrl(item.url, this.options.encodeAll);
-		const audioStartTime = this.audioResume?.src === encodedItemSource ? this.audioResume.time : 0;
+		const audioStartTime = this.audioResume?.src === item.url ? this.audioResume.time : 0;
 		this.audioResume = null;
 
 		contentContainer.querySelectorAll('video').forEach(video => video.pause());
 		this.data.selected.index = index;
-		this.data.selected.src = encodedItemSource;
+		this.data.selected.src = item.url;
 		this.data.selected.ext = this.getExtension(item.name);
 
 		/* Remove previously selected */
@@ -1258,7 +1254,7 @@ export default class galleryClass
 
 		/* Trigger gallery item change event */
 		eventHooks.trigger('galleryItemChanged', {
-			source: encodedItemSource,
+			source: item.url,
 			index, image, video
 		});
 
@@ -1269,7 +1265,7 @@ export default class galleryClass
 			this.busy(true);
 
 			/* Await image loading */
-			this.loadImage(encodedItemSource).then(({ src, img, dimensions, cancelled }) =>
+			this.loadImage(item.url).then(({ src, img, dimensions, cancelled }) =>
 			{
 				if(cancelled) return;
 				if(request !== this.mediaRequest || this.data.selected.src !== src)
@@ -1283,7 +1279,7 @@ export default class galleryClass
 			{
 				if(request !== this.mediaRequest) return;
 				/* Image could not be loaded */
-				log.error('gallery', 'Failed to load image', encodedItemSource, error);
+				log.error('gallery', 'Failed to load image', item.url, error);
 
 				this.busy(false);
 				this.data.selected.index = index;
@@ -1352,7 +1348,7 @@ export default class galleryClass
 			const nextVideo = data.preview.takeVideo?.(item.url, wrapper) || this.video.create(this.data.selected.ext)[0];
 			nextVideo.style.display = 'none';
 			if(nextVideo.parentElement !== wrapper) wrapper.append(nextVideo);
-			this.showItem(1, nextVideo, encodedItemSource, index);
+			this.showItem(1, nextVideo, item.url, index);
 
 			return true;
 		}
@@ -1667,7 +1663,7 @@ export default class galleryClass
 			if(!item?.url) return;
 			event.preventDefault();
 			const keyboard = event.clientX === 0 && event.clientY === 0;
-			showFileContextMenu({ name: item.name, url: encodeMediaUrl(item.url, this.options.encodeAll) }, row,
+			showFileContextMenu({ name: item.name, url: item.url }, row,
 				keyboard ? null : { x: event.clientX, y: event.clientY }, keyboard);
 		}, {
 			onAdd: this.removeOnUnbind

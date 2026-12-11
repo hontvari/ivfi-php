@@ -120,7 +120,7 @@ return [
     'metadata' => false,
     /* Processing functions */
     'processor' => false,
-    /* Should ? and # characters be encoded when processing URLs */
+    /* Legacy option; filesystem names are always URL-encoded */
     'encode_all' => false,
     /* Allow raw HTML and unsafe links in README previews (trusted files only) */
     'allow_unsafe_readme' => false,

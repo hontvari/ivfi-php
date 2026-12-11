@@ -466,7 +466,7 @@ theme.set = (theme: any = null, setCookie = true): void | boolean =>
 	const themesPath = config.get('style.themes.path');
 
 	/** Get the set path of the theme that is to be applied */
-	const setThemesPath = config.get(`style.themes.pool.${theme}.path`);
+	const setThemesPath = config.get('style.themes.pool')?.[theme]?.path;
 
 	/* Get current stylesheets */
 	const activeStylesheets: NodeListOf<HTMLElement> = document.querySelectorAll(

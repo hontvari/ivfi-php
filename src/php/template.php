@@ -236,6 +236,12 @@ class Helpers
     return self::removeDotSegments(preg_replace('#/+#', '/', $path));
   }
 
+  /** Encode filesystem names as URL path segments, keeping directory separators. */
+  public static function encodeUrlPath($path)
+  {
+    return str_replace('%2F', '/', rawurlencode($path));
+  }
+
   /** Joins public URL paths without introducing filesystem separators. */
   public static function joinUrlPaths(...$parts)
   {
@@ -581,14 +587,14 @@ function getThemes($basePath, $themesPath)
         if(is_dir($itemPath))
         {
           /* The current item is assumed to be a theme directory */
-          foreach(preg_grep('/^(' . $item . '|index)\.css$/', scandir(
+          foreach(preg_grep('/^(' . preg_quote($item, '/') . '|index)\.css$/', scandir(
             $itemPath, SCANDIR_SORT_NONE)
           ) as $theme)
           {
             if($theme[0] !== '.')
             {
               $themesPool[strtolower($item)] = [
-                'path' => Helpers::joinUrlPaths($themesPath, $item, $theme)
+                'path' => Helpers::encodeUrlPath(Helpers::joinUrlPaths($themesPath, $item, $theme))
               ];
               
               break;
@@ -598,7 +604,7 @@ function getThemes($basePath, $themesPath)
         {
           /* The current item is a single .CSS file */
           $themesPool[strtolower(basename($item, '.css'))] = [
-            'path' => Helpers::joinUrlPaths($themesPath, $item)
+            'path' => Helpers::encodeUrlPath(Helpers::joinUrlPaths($themesPath, $item))
           ];
         }
       }
@@ -835,8 +841,6 @@ class Indexer extends Helpers
 
   private $allowDirectAccess;
 
-  private $encodeAll;
-
   private $processor;
 
   private $debug;
@@ -854,9 +858,6 @@ class Indexer extends Helpers
     } else {
       $this->relative = dirname(__FILE__);
     }
-
-    /* Set encode all options */
-    $this->encodeAll = $options['encode_all'] ? true : false;
 
     if(isset($options['path']['prepend'])
       && $options['path']['prepend'] !== NULL
@@ -1024,7 +1025,7 @@ class Indexer extends Helpers
 
     if($this->pathPrepend)
     {
-      if(!empty($path))
+      if($path !== '')
       {
         $path = sprintf(
           '/%s/%s%s',
@@ -1036,7 +1037,7 @@ class Indexer extends Helpers
         $path = '/' . $this->pathPrepend . '/';
       }
     } else {
-      $path = ('/' . $path . (!empty($path) && $isDir ? '/' : ''));
+      $path = ('/' . $path . ($path !== '' && $isDir ? '/' : ''));
     }
 
     return $path;
@@ -1221,7 +1222,7 @@ class Indexer extends Helpers
 
     /** Parent variables */
     $parentDirectory = dirname($directory);
-    $parentHref = $this->handlePathing($parentDirectory, true);
+    $parentHref = $this->handlePathing(self::encodeUrlPath($parentDirectory), true);
 
     if($this->pathPrepend)
     {
@@ -1274,7 +1275,7 @@ class Indexer extends Helpers
     }
 
     /* Scanned basenames contain no slashes, so normalize their shared prefix once. */
-    $urlPrefix = self::joinUrlPaths($this->requested, '/');
+    $urlPrefix = self::encodeUrlPath(self::joinUrlPaths($this->requested, '/'));
 
     /**
      * Iterate over the gathered directories and set their data
@@ -1295,7 +1296,7 @@ class Indexer extends Helpers
       /* Set directory data values */
       $item['modified'] = self::formatModified($modified, $timezone['offset']);
       $item['type'] = 'directory';
-      $item['url'] = $urlPrefix . $dirName;
+      $item['url'] = $urlPrefix . rawurlencode($dirName);
       $item['size'] = $this->directorySizes['enabled']
         ? ($this->directorySizes['recursive']
           ? self::getDirectorySizeRecursively($dirPath)
@@ -1325,13 +1326,7 @@ class Indexer extends Helpers
       $item['type'] = $fileType;
       $item['size'] = self::formatSize($size);
       $item['modified'] = self::formatModified($modified, $timezone['offset']);
-      $item['url'] = $urlPrefix . $fileName;
-
-      /** Encode URL if `encode_all` is enabled */
-      if($this->encodeAll)
-      {
-        $item['url'] = str_replace('?', '%3F', str_replace('#', '%23', $item['url']));
-      }
+      $item['url'] = $urlPrefix . rawurlencode($fileName);
     }
 
     unset($item);
@@ -1405,7 +1400,7 @@ class Indexer extends Helpers
    */
   public function getCurrentDirectory()
   {
-    $requested = trim($this->requested);
+    $requested = $this->requested;
 
     if($requested === '/'
       || $requested === '\\'
@@ -1452,13 +1447,13 @@ class Indexer extends Helpers
       'href' => '/'
     ], '/');
 
-	  $path = $this->handlePathing($path, true);
+	  $path = $this->handlePathing(self::encodeUrlPath($path), true);
 
     $items = explode('/', ltrim($path, '/'));
 
     foreach($items as $i => $p)
     {
-      $i++; $text = (($i !== 1 ? '/' : '') . $p);
+      $i++; $text = (($i !== 1 ? '/' : '') . rawurldecode($p));
 
       if($text === '/')
       {
@@ -1895,7 +1890,6 @@ try
           'extensions' => $config['extensions'],
           'path_checking' => strtolower($config['path_checking']),
           'processor' => $config['processor'],
-          'encode_all' => $config['encode_all'],
           'debug' => $config['debug'],
           'allow_direct_access' => $config['allow_direct_access']
       ]
@@ -2282,7 +2276,7 @@ function constructJsConfig($config, $sorting, $timestamp, $bust, $theme)
     ],
     'style' => [
       'themes' => [
-        'path' => $config['style']['themes']['path'],
+        'path' => $config['style']['themes']['path'] ? Helpers::encodeUrlPath($config['style']['themes']['path']) : false,
         'pool' => $themePool,
         'set' => $themeCurrent ? $themeCurrent : 'default'
       ],

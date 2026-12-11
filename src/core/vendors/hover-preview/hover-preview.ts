@@ -44,7 +44,7 @@ class hoverPreview
 
 	constructor(private element: HTMLElement, options: TPreviewOptions = {})
 	{
-		this.options = { delay: 75, encodeAll: false, cursor: true, selector: 'a.preview', ...options };
+		this.options = { delay: 75, cursor: true, selector: 'a.preview', ...options };
 		this.data.on = this.options.on || {};
 		const target = (node: EventTarget): HTMLElement =>
 		{

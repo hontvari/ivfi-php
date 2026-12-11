@@ -34,7 +34,6 @@ export type TGalleryDefaults = {
 	sharpen?: boolean;
 	mobile?: boolean;
 	fitContent?: boolean;
-	encodeAll?: boolean;
 
 	volume?: number;
 	scrollInterval?: number;

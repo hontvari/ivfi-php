@@ -13,5 +13,6 @@ export const generateWget = (table: HTMLElement): string =>
 		if(!extensions.includes(extension)) extensions.push(extension);
 	});
 
-	return `wget -r -np -nH -nd -e robots=off --accept "${extensions.join(',')}" "${url}"`;
+	const quote = (value: string) => '"' + value.replace(/["\\$`]/g, '\\$&') + '"';
+	return `wget -r -np -nH -nd -e robots=off --accept ${quote(extensions.join(','))} ${quote(url)}`;
 };

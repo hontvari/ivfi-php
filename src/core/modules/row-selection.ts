@@ -10,6 +10,27 @@ export type RowSelection = {
 	subscribe: (listener: (rows: HTMLElement[]) => void) => () => void;
 };
 
+function gridNeighbor(row: HTMLElement, rows: HTMLElement[], key: string): HTMLElement
+{
+	const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+	const axis = vertical ? 'offsetTop' : 'offsetLeft';
+	const crossAxis = vertical ? 'offsetLeft' : 'offsetTop';
+	const direction = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
+	const start = row[axis], line = row[crossAxis];
+	let nearest = row, distance = Infinity;
+	for(const candidate of rows)
+	{
+		if(candidate[crossAxis] !== line) continue;
+		const delta = (candidate[axis] - start) * direction;
+		if(delta > 0 && delta < distance)
+		{
+			nearest = candidate;
+			distance = delta;
+		}
+	}
+	return nearest;
+}
+
 /** Selection by row element */
 export function createRowSelection(table: HTMLElement, getRows: () => HTMLElement[], enabled = true): RowSelection
 {
@@ -146,12 +167,15 @@ export function createRowSelection(table: HTMLElement, getRows: () => HTMLElemen
 		if(event.key === ' ')
 		{
 			select(row, event.shiftKey, additive);
-		} else if(['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key))
-		{
-			const current = available.indexOf(row);
-			const index = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
-				: Math.max(0, Math.min(available.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)));
-			const next = available[index];
+		} else {
+			let next: HTMLElement;
+			if(event.key === 'Home') next = available[0];
+			else if(event.key === 'End') next = available[available.length - 1];
+			else if(table.classList.contains('gridView') && event.key.startsWith('Arrow'))
+				next = gridNeighbor(row, available, event.key);
+			else if(event.key === 'ArrowUp' || event.key === 'ArrowDown')
+				next = available[available.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)] || row;
+			else return;
 			if(event.shiftKey && !anchor) anchor = row;
 			if(additive && !event.shiftKey) focus(next);
 			else select(next, event.shiftKey, additive);
@@ -159,7 +183,7 @@ export function createRowSelection(table: HTMLElement, getRows: () => HTMLElemen
 			const top = document.body.querySelector(':scope > .topBar').getBoundingClientRect().bottom;
 			if(bounds.top < top) window.scrollBy(0, bounds.top - top);
 			else if(bounds.bottom > window.innerHeight) window.scrollBy(0, bounds.bottom - window.innerHeight);
-		} else return;
+		}
 		event.preventDefault();
 		event.stopPropagation();
 	});

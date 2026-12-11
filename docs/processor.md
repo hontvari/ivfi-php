@@ -16,6 +16,8 @@ Use `processor.item` to modify listing data before sorting and rendering. The ca
 | `modified` | `[timestamp, date HTML]` | Same |
 | `url` | File URL | Directory URL |
 
+Use the name for display and the URL as-is for links. The indexer encodes scanned path segments before calling the processor. A processor that supplies its own URL is responsible for its path, query and fragment.
+
 For example, hide displayed file sizes:
 
 ```php

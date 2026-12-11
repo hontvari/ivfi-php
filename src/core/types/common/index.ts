@@ -30,7 +30,6 @@ export type TPreviewOptions = {
 	available?: () => boolean;
 	delay?: number;
 	cursor?: boolean;
-	encodeAll?: boolean;
 	force?: {
 		extension?: string | number;
 		type?: string | number;
