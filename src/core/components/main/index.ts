@@ -23,7 +23,7 @@ import {
 import {
 	MComponentMain,
 	TUserClient,
-	TOptimizeRowItem
+	TGalleryTableItem
 } from '../../types';
 
 /* References */
@@ -396,51 +396,23 @@ main.overlay.hide = (callback = null): void =>
  */
 main.getTableItems = () =>
 {
-	const items: ReturnType<MComponentMain.TCapsule['getTableItems']> = [];
+	const items: TGalleryTableItem[] = [];
+	const optimizer = data.instances.optimize.main;
+	const rows: Iterable<HTMLTableRowElement> = optimizer.enabled ? optimizer.getActiveData()[0]
+		: (selector.use('TABLE') as HTMLElement).querySelectorAll('tbody > tr.file:not(.filtered)');
 
-	if(data.instances.optimize.main.enabled)
+	for(const row of rows)
 	{
-		const [activeRows]: [Array<TOptimizeRowItem>] = data.instances.optimize.main.getActiveData();
-
-		for(let i = 0; i < activeRows.length; i++)
-		{
-			if(i === 0) continue;
-
-			const row: TOptimizeRowItem = activeRows[i],
-				anchor: HTMLElement = (row.children[0].children[0] as HTMLElement);
-
-			if(anchor.classList.contains('preview'))
-			{
-				items.push({
-					url: anchor.getAttribute('href'),
-					name: row.children[0].getAttribute('data-raw'),
-					size: row.children[2].textContent,
-					bytes: Number(row.children[2].getAttribute('data-raw')),
-					modified: parseInt(row.children[1].getAttribute('data-raw'), 10)
-				});
-			}
-		}
-	} else {
-		const previews: NodeListOf<HTMLAnchorElement> = (selector.use('TABLE') as HTMLElement).querySelectorAll(
-			':scope > tbody > tr.file:not(.filtered) > td:first-child > a.preview'
-		);
-
-		(previews).forEach((element: HTMLAnchorElement) =>
-		{
-			const parent = (element.parentNode as HTMLElement),
-				container = (parent.parentNode as HTMLElement),
-				url = element.getAttribute('href');
-
-			if(typeof url !== 'undefined')
-			{
-				items.push({
-					url: url,
-					name: parent.getAttribute('data-raw'),
-					size: container.querySelector('td:nth-child(3)').textContent,
-					bytes: Number(container.children[2].getAttribute('data-raw')),
-					modified: parseInt(container.children[1].getAttribute('data-raw'), 10)
-				});
-			}
+		const anchor = row.cells[0].firstElementChild as HTMLElement;
+		const type = anchor?.dataset.mediaType;
+		if(type !== 'image' && type !== 'video' && type !== 'audio') continue;
+		items.push({
+			type,
+			url: anchor.getAttribute('href'),
+			name: row.cells[0].dataset.raw,
+			size: row.cells[2].textContent,
+			bytes: Number(row.cells[2].dataset.raw),
+			modified: parseInt(row.cells[1].dataset.raw, 10)
 		});
 	}
 

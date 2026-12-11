@@ -229,6 +229,25 @@ CONFIG
             self::assertStringContainsString('>processed.webp</a>', $response['body']);
         }
     }
+    public function testProcessorFileUrlsKeepTheirQueryAndFragment(): void
+    {
+        $cases = [
+            '/cover?album=/summer/' => '/cover?album=/summer/',
+            '/cover/#slide/' => '/cover#slide/',
+            '/cover%3F%23/?album=/summer/#intro/' => '/cover%3F%23?album=/summer/#intro/',
+        ];
+        foreach ($this->variants() as $variant) {
+            foreach ($cases as $url => $expected) {
+                $config = '<?php return ["processor" => ["item" => function($data) {'
+                    . '$data["files"][0]["url"] = ' . var_export($url, true) . '; return $data; }]];';
+                foreach (['', '/public'] as $prefix) {
+                    $response = $this->render($variant, $config, null, ['serverPrepend' => $prefix]);
+                    self::assertStringContainsString('href="' . $prefix . $expected . '"', $response['body']);
+                }
+            }
+        }
+    }
+
     public function testDotfileMetadataAndFiltersComposeWithConfiguredFilters(): void
     {
         file_put_contents($this->root . '/media/ignored.txt', 'ignored');
@@ -249,10 +268,11 @@ CONFIG
 
     public function testEncodedPathsAndMalformedPreferencesRemainUsable(): void
     {
-        mkdir($this->root . '/media/%70rotected');
-        mkdir($this->root . '/media/question?dir');
+        $paths = ['/%2570rotected/' => '%70rotected', '/hash%23dir/' => 'hash#dir'];
+        if (PHP_OS_FAMILY !== 'Windows') $paths['/question%3Fdir/'] = 'question?dir';
+        foreach ($paths as $name) mkdir($this->root . '/media/' . $name);
         foreach ($this->variants() as $variant) {
-            foreach (['/%2570rotected/' => '%70rotected', '/question%3Fdir/' => 'question?dir'] as $uri => $name) {
+            foreach ($paths as $uri => $name) {
                 $response = $this->render($variant, null, null, ['uri' => $uri]);
                 self::assertSame(200, $response['status']);
                 self::assertStringContainsString('<title>Index of /' . $name . '/</title>', $response['body']);

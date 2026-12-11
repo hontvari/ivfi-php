@@ -110,7 +110,7 @@ final class OutputEncodingTest extends TestCase
 
     public function testFileAndDirectoryNamesStayTextAndAttributeValues(): void
     {
-        $name = 'café & " onmouseover="probe" \' <x-probe>';
+        $name = PHP_OS_FAMILY === 'Windows' ? "café & ' quote" : 'café & " onmouseover="probe" \' <x-probe>';
         $this->fixture($name);
         $this->fixture($name . '.jpg', 'image');
         $page = $this->render();
@@ -125,7 +125,7 @@ final class OutputEncodingTest extends TestCase
 
     public function testTitleBreadcrumbsAndPrependValuesStayEncoded(): void
     {
-        $name = 'folder & " \' <x-probe>';
+        $name = PHP_OS_FAMILY === 'Windows' ? "folder & ' quote" : 'folder & " \' <x-probe>';
         $prefix = 'proxy" onmouseover="probe"><x-probe>';
         $this->fixture($name);
         $this->fixture($name . '/photo.jpg', 'image');
@@ -139,7 +139,7 @@ final class OutputEncodingTest extends TestCase
 
     public function testNavigationUsesEncodedPathsAndDisplaysOriginalNames(): void
     {
-        $parent = 'Árvíz #? %20';
+        $parent = PHP_OS_FAMILY === 'Windows' ? 'Árvíz # %20' : 'Árvíz #? %20';
         $child = '100% & +';
         $path = '/' . rawurlencode($parent) . '/' . rawurlencode($child) . '/';
         $this->fixture($parent);

@@ -113,13 +113,6 @@ export default class galleryClass
 	{
 		const data: TGalleryDefaults = {};
 
-		/* Valid extensions */
-		data.extensions = {
-			image: ['jpg', 'jpeg', 'gif', 'png', 'ico', 'svg', 'bmp', 'webp'],
-			video: ['mp4', 'webm', 'ogv', 'mov'],
-			audio: ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus']
-		};
-
 		/* Item list */
 		data.list = {
 			show: true,
@@ -201,13 +194,12 @@ export default class galleryClass
 
 		this.data.selected = {
 			src: null,
-			ext: null,
 			index: null,
 			type: null
 		};
 
 		this.container = document.body.querySelector(':scope > div.rootGallery');
-		this.items = this.options.filter ? this.filterItems(items): items;
+		this.items = items;
 
 		if(this.items.length === 0)
 		{
@@ -304,48 +296,6 @@ export default class galleryClass
 		}, height);
 
 		return height > window.innerHeight;
-	}
-
-	/**
-	 * Gets the extension from a filename
-	 */
-	private getExtension = (filename: string): string =>
-	{
-		return filename.split('.').pop().toLowerCase();
-	}
-
-	/**
-	 * Checks if the filename is an image
-	 */
-	private isImage = (filename: string, extension: string | null = null): boolean =>
-	{
-		return this.options.extensions.image.includes(
-			extension ? extension: this.getExtension(filename)
-		);
-	}
-
-	/**
-	 * Checks if the filename is a video
-	 */
-	private isVideo = (filename: string, extension: string | null = null): boolean =>
-	{
-		return this.options.extensions.video.includes(
-			extension ? extension: this.getExtension(filename)
-		);
-	}
-
-	private isAudio = (filename: string, extension: string | null = null): boolean =>
-		!!this.options.extensions.audio?.includes(extension || this.getExtension(filename));
-
-	/**
-	 * Filters an array of items to keep supported media
-	 */
-	private filterItems = (items: Array<TGalleryTableItem>) =>
-	{
-		return items.filter((item: { name: string }): boolean =>
-		{
-			return this.isImage(item.name) || this.isVideo(item.name) || this.isAudio(item.name);
-		});
 	}
 
 	/**
@@ -450,7 +400,7 @@ export default class galleryClass
 			log.debug('gallery', 'Updating items');
 
 			this.data.selected.index = null;
-			this.items = this.options.filter ? this.filterItems(items): items;
+			this.items = items;
 			this.populateTable(this.items);
 		}
 
@@ -1191,7 +1141,6 @@ export default class galleryClass
 		this.audioCard?.dispose();
 		this.audioCard = null;
 		const request = this.mediaRequest;
-		let item = null;
 
 		const contentContainer: HTMLElement = this.container.querySelector(':scope > div.galleryContent');
 
@@ -1204,7 +1153,7 @@ export default class galleryClass
 			table: HTMLElement = list.querySelector('table'),
 			element: HTMLElementExtend = table.querySelector(`tr:nth-child(${index + 1})`);
 
-		item = this.items[index];
+		const item = this.items[index];
 
 		const audioStartTime = this.audioResume?.src === item.url ? this.audioResume.time : 0;
 		this.audioResume = null;
@@ -1212,7 +1161,6 @@ export default class galleryClass
 		contentContainer.querySelectorAll('video').forEach(video => video.pause());
 		this.data.selected.index = index;
 		this.data.selected.src = item.url;
-		this.data.selected.ext = this.getExtension(item.name);
 
 		/* Remove previously selected */
 		if(table.querySelector('tr.selected'))
@@ -1255,7 +1203,7 @@ export default class galleryClass
 		});
 
 		/* If selected item is an image */
-		if(this.isImage(null, this.data.selected.ext))
+		if(item.type === 'image')
 		{
 			/* Set busy state */
 			this.busy(true);
@@ -1307,7 +1255,7 @@ export default class galleryClass
 			return true;
 		}
 
-		if(this.isAudio(null, this.data.selected.ext))
+		if(item.type === 'audio')
 		{
 			const wrapper = this.container.querySelector('.media > .wrapper') as HTMLElement;
 			wrapper.querySelectorAll(':scope > div:not(.cover)').forEach(element => element.remove());
@@ -1335,7 +1283,7 @@ export default class galleryClass
 		}
 
 		/* If selected item is a video */
-		if(this.isVideo(null, this.data.selected.ext))
+		if(item.type === 'video')
 		{
 			/* Set busy state */
 			this.busy(true);

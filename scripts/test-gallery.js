@@ -259,32 +259,54 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 	for(const [type, tag, ext] of [
 		['image', 'img', imageExt], ['audio', 'audio', 'wav+preview'], ['video', 'video', 'webm+preview']
 	]) {
-		await t.test(`custom ${type} extension works in the gallery and on hover`, async t => {
-			const page = await openPage(t);
+		for(const optimized of [false, true]) await t.test(`custom ${type} with processor label (optimized=${optimized})`, async t => {
 			const name = 'media.' + ext;
-			await writeFile(join(files, name), fixtures[type]);
-			t.after(() => rm(join(files, name)));
+			const label = type === 'video' ? 'Clip.jpg' : 'Nyitókép';
+			const href = '/asset.bin?album=/summer/';
+			for(const [file, contents] of [[name, fixtures[type]], ['alias.' + ext, ''], ['asset.bin', fixtures[type]]]) {
+				await writeFile(join(files, file), contents);
+				t.after(() => rm(join(files, file)));
+			}
 			const config = join(files, 'indexer.config.php');
-			await writeFile(config, `<?php return ['extensions' => ['${type}' => ['${ext}']]];`);
+			await writeFile(config, `<?php return [
+				'performance' => ${optimized}, 'extensions' => ['${type}' => ['${ext}']],
+				'processor' => ['item' => function ($data) {
+					foreach ($data['files'] as &$file) {
+						if ($file[1] === 'alias.${ext}') {
+							$file[1] = '${label}';
+							$file['url'] = '${href}';
+						}
+					}
+					return $data;
+				}]
+			];`);
 			t.after(() => rm(config));
-			await visit(page);
-			const link = page.getByRole('link', { name, exact: true });
-			const url = origin + '/' + encodeURIComponent(name);
-			const loaded = selector => page.waitForFunction(([selector, url]) => {
-				const media = document.querySelector(selector);
-				return media?.currentSrc === url &&
-					(media instanceof HTMLImageElement ? media.naturalWidth === 16 : media.readyState >= 2);
-			}, [selector, url]);
+			for(const [display, path] of [[name, '/' + encodeURIComponent(name)], [label, href]]) {
+				const page = await openPage(t);
+				await visit(page);
+				const link = page.getByRole('link', { name: display, exact: true });
+				const url = origin + path;
+				const loaded = selector => page.waitForFunction(([selector, url]) => {
+					const media = document.querySelector(selector);
+					return media?.currentSrc === url &&
+						(media instanceof HTMLImageElement ? media.naturalWidth === 16 : media.readyState >= 2);
+				}, [selector, url]);
 
-			const preview = type === 'audio' ? '.audioPreview audio' : '.preview-container ' + tag;
-			await link.hover();
-			await loaded(preview);
-			await page.mouse.move(0, 0);
-			await page.locator(preview).waitFor({ state: 'detached' });
+				const preview = type === 'audio' ? '.audioPreview audio' : '.preview-container ' + tag;
+				await link.hover();
+				await loaded(preview);
+				await page.mouse.move(0, 0);
+				await page.locator(preview).waitFor({ state: 'detached' });
 
-			await link.focus();
-			await page.keyboard.press('Enter');
-			await loaded('.rootGallery .media ' + tag);
+				await link.focus();
+				await page.keyboard.press('Enter');
+				await loaded('.rootGallery .media ' + tag);
+				if(type === 'image') {
+					await page.keyboard.press('Escape');
+					await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+					await loaded('tr.file a[href="' + path + '"] img');
+				}
+			}
 		});
 	}
 

@@ -32,16 +32,13 @@ import {
 /** Helpers */
 import {
 	debounce,
-	setVideoVolume,
-	identifyExtension,
-	getPreviewFilename
+	setVideoVolume
 } from './helpers';
 
 /** Types */
 import {
 	ITableRowMI,
 	TOnPreviewLoad,
-	TExtensionArray,
 	IWindowGlobals,
 	IDocumentGlobals
 } from './types';
@@ -179,7 +176,7 @@ const setGridView = (enabled: boolean): void =>
 	table.classList.toggle('gridView', enabled);
 	if(enabled)
 	{
-		for(const link of table.querySelectorAll<HTMLAnchorElement>('a[data-image]'))
+		for(const link of table.querySelectorAll<HTMLAnchorElement>('a[data-media-type="image"]'))
 		{
 			if(link.firstElementChild) continue;
 			const image = new Image();
@@ -383,7 +380,6 @@ if(config.get('mobile') === false
 		}
 	};
 
-	const extensions: TExtensionArray = config.get('extensions');
 	const preview = hoverPreview(selector.use('TABLE') as HTMLElement, {
 		available: () => !table.classList.contains('gridView') && data.preview.isLoadable && document.hasFocus() && !document.hidden
 			&& !document.documentElement.hasAttribute('gallery-is-visible'),
@@ -391,15 +387,15 @@ if(config.get('mobile') === false
 		cursor: config.get('preview.cursorIndicator'),
 		resolve: element =>
 		{
-			const identified = identifyExtension(getPreviewFilename(element), extensions);
-			return identified && identified[1] !== 2 ? { extension: identified[0], type: identified[1] } : null;
+			if(element.dataset.mediaType === 'image') return { type: 0 };
+			if(element.dataset.mediaType === 'video') return { type: 1 };
+			return null;
 		},
 		on: { onLoaded }
 	});
 	data.preview.takeVideo = (src, parent) => preview.takeVideo(src, parent);
 
 	const audioPreview = new AudioPreview(selector.use('TABLE') as HTMLElement, {
-		extensions,
 		delay: config.get('preview.hoverDelay'),
 		volume: getAudioVolume,
 		onExpand: config.get('gallery.enabled') ? anchor => anchor.click() : undefined,

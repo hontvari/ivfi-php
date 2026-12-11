@@ -110,7 +110,6 @@ export class componentGallery
 		/* Set options */
 		options = this.setOptions(options, [
 			['console', 'debug'],
-			['extensions', 'extensions'],
 			['mobile', 'mobile'],
 			['performance', 'performance'],
 			['sharpen', 'gallery.imageSharpen'],

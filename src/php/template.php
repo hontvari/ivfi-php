@@ -1021,26 +1021,11 @@ class Indexer extends Helpers
    */ 
   private function handlePathing($path, $isDir = true)
   {
-    $path = ltrim(rtrim($path, '/'), '/');
-
-    if($this->pathPrepend)
-    {
-      if($path !== '')
-      {
-        $path = sprintf(
-          '/%s/%s%s',
-          $this->pathPrepend,
-          $path,
-          $isDir ? '/' : ''
-        );
-      } else {
-        $path = '/' . $this->pathPrepend . '/';
-      }
-    } else {
-      $path = ('/' . $path . ($path !== '' && $isDir ? '/' : ''));
-    }
-
-    return $path;
+    $end = strcspn($path, '?#');
+    $suffix = substr($path, $end);
+    $path = trim(substr($path, 0, $end), '/');
+    $prefix = $this->pathPrepend ? '/' . $this->pathPrepend : '';
+    return $prefix . '/' . $path . ($isDir && $path !== '' ? '/' : '') . $suffix;
   }
 
   /**
@@ -1089,7 +1074,7 @@ class Indexer extends Helpers
       if(in_array($fileType[0], ['image', 'video', 'audio'], true))
       {
         $anchorAttributes['class'] = 'preview';
-        if($fileType[0] === 'image') $anchorAttributes['data-image'] = '';
+        $anchorAttributes['data-media-type'] = $fileType[0];
       }
 
       /** Create file name column */
