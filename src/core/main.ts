@@ -6,6 +6,7 @@ import { config, user } from './config/config';
 import data from './config/data';
 /** Modules */
 import { log } from './modules/logger';
+import { StorageKey } from './constant';
 import { createIcon } from './icons';
 import { eventHooks } from './modules/event-hooks';
 import { disposePage, onPageReplace } from './modules/lifecycle';
@@ -117,9 +118,11 @@ createOverlayScrollbar(window, {
 /* Account for the scrollbar width change */
 data.layer.main.update();
 
-/* Enable performance mode */
-if(config.get('performance'))
+const table = selector.use('TABLE') as HTMLElement;
+let optimizer: optimizeClass;
+const enableListOptimization = (): void =>
 {
+	if(!config.get('performance') || !table.isConnected || table.classList.contains('gridView') || optimizer?.enabled) return;
 	/* Called on row change, updates index properties (for media indexing) */
 	const onRowChange = (rows: Array<ITableRowMI>): void | boolean =>
 	{
@@ -135,34 +138,61 @@ if(config.get('performance'))
 		}
 	};
 
-	const table = selector.use('TABLE') as HTMLElement;
-	setTimeout(() =>
+	optimizer = new optimizeClass({
+		page: data.layer.main,
+		table,
+		scope: [window, 'scrollY'],
+		padding: 0, /* Top padding offset */
+		on: {
+			rowChange: onRowChange
+		}
+	});
+	data.instances.optimize.main = optimizer;
+	/* Font swaps can change row heights after the initial measurement. */
+	if(document.fonts && document.fonts.status === 'loading')
 	{
-		requestAnimationFrame((): void =>
+		void document.fonts.ready.then(() =>
 		{
-			if(!table.isConnected) return;
-			const optimizer = new optimizeClass({
-				page: data.layer.main,
-				table,
-				scope: [window, 'scrollY'],
-				padding: 0, /* Top padding offset */
-				on: {
-					rowChange: onRowChange
-				}
-			});
-			data.instances.optimize.main = optimizer;
-			onPageReplace(() => optimizer.destroy());
-			/* Font swaps can change row heights after the initial measurement. */
-			if(document.fonts && document.fonts.status === 'loading')
-			{
-				void document.fonts.ready.then(() =>
-				{
-					if(table.isConnected && optimizer.enabled) optimizer.remeasure();
-				});
-			}
+			if(table.isConnected && optimizer?.enabled) optimizer.remeasure();
 		});
-	}, 1);
-}
+	}
+	if(table.querySelector('tr.filtered')) optimizer.remeasure();
+};
+onPageReplace(() => optimizer?.destroy());
+if(config.get('performance')) requestAnimationFrame(enableListOptimization);
+
+const setGridView = (enabled: boolean): void =>
+{
+	if(enabled && optimizer?.enabled)
+	{
+		// The optimized list positions rows individually, sometimes in a different order from the DOM.
+		optimizer.destroy();
+		const body = table.querySelector('tbody');
+		for(const row of optimizer.rows)
+		{
+			row.classList.remove('rel-row', 'hid-row');
+			row.style.removeProperty('top');
+			body.append(row);
+		}
+		table.style.removeProperty('height');
+	}
+	table.classList.toggle('gridView', enabled);
+	if(enabled)
+	{
+		for(const link of table.querySelectorAll<HTMLAnchorElement>('a[data-image]'))
+		{
+			if(link.firstElementChild) continue;
+			const image = new Image();
+			image.alt = '';
+			image.loading = 'lazy';
+			image.decoding = 'async';
+			image.src = link.href;
+			link.prepend(image);
+		}
+	} else {
+		enableListOptimization();
+	}
+};
 
 /**
  * Filter change event
@@ -355,7 +385,7 @@ if(config.get('mobile') === false
 
 	const extensions: TExtensionArray = config.get('extensions');
 	const preview = hoverPreview(selector.use('TABLE') as HTMLElement, {
-		available: () => data.preview.isLoadable && document.hasFocus() && !document.hidden
+		available: () => !table.classList.contains('gridView') && data.preview.isLoadable && document.hasFocus() && !document.hidden
 			&& !document.documentElement.hasAttribute('gallery-is-visible'),
 		delay: config.get('preview.hoverDelay'),
 		cursor: config.get('preview.cursorIndicator'),
@@ -640,7 +670,25 @@ closeFilter.addEventListener('click', () =>
 filterInput.parentElement.append(collapseFilter, closeFilter);
 
 /* Create toolbar actions */
-data.components.main.toolbar.create();
+const toolbar = data.components.main.toolbar.create();
+const grid = document.createElement('button');
+grid.type = 'button';
+grid.dataset.action = 'grid';
+grid.dataset.tooltip = 'Thumbnail grid';
+grid.setAttribute('aria-label', 'Thumbnail grid');
+grid.append(createIcon('grid'));
+toolbar.insertBefore(grid, toolbar.querySelector('[data-action="gallery"], [data-action="settings"]'));
+const gridKey = StorageKey + '.gridView';
+const savedGrid = localStorage.getItem(gridKey) === 'true';
+grid.setAttribute('aria-pressed', String(savedGrid));
+if(savedGrid) setGridView(true);
+grid.addEventListener('click', () =>
+{
+	const enabled = !table.classList.contains('gridView');
+	setGridView(enabled);
+	grid.setAttribute('aria-pressed', String(enabled));
+	localStorage.setItem(gridKey, String(enabled));
+});
 
 createTooltip();
 createToast();

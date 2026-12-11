@@ -1088,6 +1088,7 @@ class Indexer extends Helpers
       if(in_array($fileType[0], ['image', 'video', 'audio'], true))
       {
         $anchorAttributes['class'] = 'preview';
+        if($fileType[0] === 'image') $anchorAttributes['data-image'] = '';
       }
 
       /** Create file name column */

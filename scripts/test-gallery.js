@@ -70,6 +70,29 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		await page.waitForFunction(value => Math.abs(document.querySelector('.rootGallery audio').currentTime - value) < 0.001, time);
 	};
 
+	await t.test('thumbnail grid uses the directory links and opens the selected gallery image', async t => {
+		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle r="16"/></svg>';
+		for(const name of ['first.svg', 'second image.svg']) {
+			await writeFile(join(files, name), svg);
+			t.after(() => rm(join(files, name)));
+		}
+		const page = await openPage(t);
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		const images = page.locator('.tableContainer a.preview img');
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		assert.equal(await images.count(), 0);
+		await grid.click();
+		assert.equal(await images.count(), 2);
+		await page.locator('.tableContainer a[href$="image.svg"]').click({ position: { x: 12, y: 12 } });
+		await page.waitForFunction(() => document.querySelector('.rootGallery .media img')?.src.endsWith('second%20image.svg'));
+		await page.keyboard.press('Escape');
+		await page.reload();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+		await grid.click();
+		assert.equal(await images.last().isVisible(), false);
+	});
+
 	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
 		const recording = await browser.newPage();
 		await recording.setContent('<button>Record fixture</button>');
