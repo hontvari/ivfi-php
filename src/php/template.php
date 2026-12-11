@@ -1007,33 +1007,33 @@ class Indexer extends Helpers
     $this->format['date'] = $options['format']['date'];
   }
 
-  /** Call processors with the listing URLs they expect, keeping the browser URL of each unchanged source. */
-  private function applyProcessor(&$data)
+  private function processorFileUrl($url)
   {
-    $prefix = self::joinUrlPaths($this->requested, '/');
-    $defaults = [];
-    foreach(['files', 'directories'] as $group)
-    {
-      foreach($data[$group] as &$item)
-      {
-        $url = $prefix . $item[1];
-        if($group === 'files' && $this->encodeAll) $url = str_replace(['?', '#'], ['%3F', '%23'], $url);
-        if($url !== $item['url'])
-        {
-          $defaults[$item[0]] = [$url, $item['url']];
-          $item['url'] = $url;
-        }
-      }
-      unset($item);
-    }
+    return $this->encodeAll ? str_replace(['?', '#'], ['%3F', '%23'], $url) : $url;
+  }
 
+  private function applyProcessor(&$data, $prefix, $encodedPrefix)
+  {
     $data = $this->processor['item']($data, $this);
+    $sourceDirectory = $this->path . '/';
     foreach(['files', 'directories'] as $group)
     {
       foreach($data[$group] as &$item)
       {
-        $default = $defaults[$item[0]] ?? null;
-        if($default !== null && $item['url'] === $default[0]) $item['url'] = $default[1];
+        // Use the scanned path: processors can rename, reorder or duplicate entries.
+        $name = substr($item[0], strrpos($item[0], '/') + 1);
+        if($item[0] !== $sourceDirectory . $name) continue;
+        $original = $prefix . $name;
+        if($group === 'files') $original = $this->processorFileUrl($original);
+
+        // A filename can contain '?' or '#'. Only a suffix after the full name is URL syntax.
+        $length = strlen($original);
+        if(strncmp($item['url'], $original, $length) !== 0) continue;
+        $suffix = substr($item['url'], $length);
+        if($suffix === '' || $suffix[0] === '?' || $suffix[0] === '#')
+        {
+          $item['url'] = $encodedPrefix . rawurlencode($name) . $suffix;
+        }
       }
       unset($item);
     }
@@ -1284,7 +1284,9 @@ class Indexer extends Helpers
     }
 
     /* Scanned basenames contain no slashes, so normalize their shared prefix once. */
-    $urlPrefix = self::encodeUrlPath(self::joinUrlPaths($this->requested, '/'));
+    $prefix = self::joinUrlPaths($this->requested, '/');
+    $encodedPrefix = self::encodeUrlPath($prefix);
+    $processor = $this->processor['item'];
 
     /**
      * Iterate over the gathered directories and set their data
@@ -1305,7 +1307,7 @@ class Indexer extends Helpers
       /* Set directory data values */
       $item['modified'] = self::formatModified($modified, $timezone['offset']);
       $item['type'] = 'directory';
-      $item['url'] = $urlPrefix . rawurlencode($dirName);
+      $item['url'] = $processor ? $prefix . $dirName : $encodedPrefix . rawurlencode($dirName);
       $item['size'] = $this->directorySizes['enabled']
         ? ($this->directorySizes['recursive']
           ? self::getDirectorySizeRecursively($dirPath)
@@ -1335,15 +1337,17 @@ class Indexer extends Helpers
       $item['type'] = $fileType;
       $item['size'] = self::formatSize($size);
       $item['modified'] = self::formatModified($modified, $timezone['offset']);
-      $item['url'] = $urlPrefix . rawurlencode($fileName);
+      $item['url'] = $processor
+        ? $this->processorFileUrl($prefix . $fileName)
+        : $encodedPrefix . rawurlencode($fileName);
     }
 
     unset($item);
 
     /* Pass data to processor if it is set */
-    if($this->processor['item'])
+    if($processor)
     {
-      $this->applyProcessor($data);
+      $this->applyProcessor($data, $prefix, $encodedPrefix);
     }
 
     /* Sort items server-side */
