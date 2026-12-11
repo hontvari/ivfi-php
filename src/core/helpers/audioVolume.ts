@@ -1,15 +1,13 @@
-import { StorageKey } from '../constant';
-
-const key = `${StorageKey}.audioVolume`;
+import { readPreference, writePreference } from './preferences';
 
 /** Audio has one saved volume across previews and the gallery, independent of video. */
 export function getAudioVolume(): number
 {
-	let stored = localStorage.getItem(key);
+	let stored = readPreference('audioVolume');
 	if(stored === null)
 	{
-		stored = localStorage.getItem(`${StorageKey}.previewVolume`) ?? '10';
-		localStorage.setItem(key, stored);
+		stored = readPreference('previewVolume') ?? '10';
+		writePreference('audioVolume', stored);
 	}
 	const volume = Number(stored);
 	return Number.isFinite(volume) && volume >= 0 && volume <= 100 ? volume / 100 : 0.1;
@@ -17,5 +15,5 @@ export function getAudioVolume(): number
 
 export function saveAudioVolume(volume: number): void
 {
-	localStorage.setItem(key, String(Math.round(volume * 100)));
+	writePreference('audioVolume', String(Math.round(volume * 100)));
 }

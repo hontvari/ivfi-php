@@ -7,6 +7,7 @@ import data from '../../config/data';
 import { eventHooks } from '../../modules/event-hooks';
 import { createTooltip } from '../../modules/tooltip';
 import { createIcon, IconName } from '../../icons';
+import { readPreference, writePreference } from '../../helpers/preferences';
 import { downloadRow } from './download';
 import { archiveSelection, archiveState } from './archive';
 import { onPageReplace } from '../../modules/lifecycle';
@@ -39,7 +40,7 @@ const main: MComponentMain.TCapsule = {
 /**
  * Create toolbar actions
  */
-main.toolbar.create = () =>
+main.toolbar.create = (setGridView) =>
 {
 	const container = selector.use('TOP_ACTIONS') as HTMLElement;
 	if(config.get('selection.enabled') !== false)
@@ -116,12 +117,23 @@ main.toolbar.create = () =>
 	const actions: Array<{
 		icon: IconName;
 		label: string;
-		run: () => void;
+		run: (event: MouseEvent) => void;
 		disabled?: boolean;
 	}> = [{
 		icon: 'filter',
 		label: `Search files and folders (${/Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+F)`,
 		run: () => data.components.filter.toggle()
+	}, {
+		icon: 'grid',
+		label: 'Thumbnail grid',
+		run: event =>
+		{
+			const button = event.currentTarget as HTMLButtonElement;
+			const enabled = button.getAttribute('aria-pressed') !== 'true';
+			setGridView(enabled);
+			button.setAttribute('aria-pressed', String(enabled));
+			writePreference('gridView', String(enabled));
+		}
 	}];
 
 	if(config.get('gallery.enabled') === true)
@@ -157,6 +169,12 @@ main.toolbar.create = () =>
 			button.setAttribute('aria-controls', 'directory-filter');
 			button.setAttribute('aria-keyshortcuts', 'Control+f Meta+f');
 			button.setAttribute('aria-expanded', 'false');
+		}
+		if(action.icon === 'grid')
+		{
+			const enabled = readPreference('gridView') === 'true';
+			button.setAttribute('aria-pressed', String(enabled));
+			if(enabled) setGridView(true);
 		}
 		eventHooks.listen(button, 'click', `toolbar-${action.icon}`, action.run);
 		container.append(button);

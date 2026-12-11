@@ -4,11 +4,12 @@ import data from '../../config/data';
 /** Modules */
 import { eventHooks } from '../../modules/event-hooks';
 import { DOM, setVideoVolume } from '../../helpers';
+import { writePreference } from '../../helpers/preferences';
 import { playVideo } from '../../helpers/media';
 import { log } from '../../modules/logger';
 
 /** Constants */
-import { Keys, StorageKey } from '../../constant';
+import { Keys } from '../../constant';
 
 const events: {
 	handleTopBarVisibility?: () => void;
@@ -88,7 +89,7 @@ events.handlePreviewScroll = (event: WheelEvent): void =>
 
 			scrollData.save = window.setTimeout((): void =>
 			{
-				localStorage.setItem(`${StorageKey}.previewVolume`, data.preview.volume.toString());
+				writePreference('previewVolume', data.preview.volume.toString());
 			}, 100);
 
 			log.debug('preview', `Volume: ${data.preview.volume}%`, data.preview.data);

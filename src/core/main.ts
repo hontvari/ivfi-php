@@ -6,7 +6,6 @@ import { config, user } from './config/config';
 import data from './config/data';
 /** Modules */
 import { log } from './modules/logger';
-import { StorageKey } from './constant';
 import { createIcon } from './icons';
 import { eventHooks } from './modules/event-hooks';
 import { disposePage, onPageReplace } from './modules/lifecycle';
@@ -670,25 +669,7 @@ closeFilter.addEventListener('click', () =>
 filterInput.parentElement.append(collapseFilter, closeFilter);
 
 /* Create toolbar actions */
-const toolbar = data.components.main.toolbar.create();
-const grid = document.createElement('button');
-grid.type = 'button';
-grid.dataset.action = 'grid';
-grid.dataset.tooltip = 'Thumbnail grid';
-grid.setAttribute('aria-label', 'Thumbnail grid');
-grid.append(createIcon('grid'));
-toolbar.insertBefore(grid, toolbar.querySelector('[data-action="gallery"], [data-action="settings"]'));
-const gridKey = StorageKey + '.gridView';
-const savedGrid = localStorage.getItem(gridKey) === 'true';
-grid.setAttribute('aria-pressed', String(savedGrid));
-if(savedGrid) setGridView(true);
-grid.addEventListener('click', () =>
-{
-	const enabled = !table.classList.contains('gridView');
-	setGridView(enabled);
-	grid.setAttribute('aria-pressed', String(enabled));
-	localStorage.setItem(gridKey, String(enabled));
-});
+data.components.main.toolbar.create(setGridView);
 
 createTooltip();
 createToast();

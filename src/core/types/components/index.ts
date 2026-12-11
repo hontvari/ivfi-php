@@ -134,7 +134,7 @@ export namespace MComponentSettings
 export namespace MComponentMain
 {
 	type TToolbar = {
-		create?: () => HTMLElement;
+		create?: (setGridView: (enabled: boolean) => void) => HTMLElement;
 	};
 
 	type TDates = {

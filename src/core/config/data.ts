@@ -5,8 +5,7 @@ import text from '../data.json';
 /* Classes */
 import selectorClass from '../classes/selector';
 
-/** Constants */
-import { StorageKey } from '../constant';
+import { readPreference, writePreference } from '../helpers/preferences';
 
 /** Types */
 import {
@@ -61,12 +60,12 @@ data.preview = {
 if(config.get('mobile') === false &&
 	config.get('preview.enabled') === true)
 {
-	const storedVolume: string = localStorage.getItem(`${StorageKey}.previewVolume`);
+	const storedVolume: string = readPreference('previewVolume');
 
 	const volume = Number(storedVolume);
 	const valid = storedVolume !== null && Number.isFinite(volume) && volume >= 0 && volume <= 100;
 	data.preview.volume = valid ? volume : 10;
-	if(!valid) localStorage.setItem(`${StorageKey}.previewVolume`, '10');
+	if(!valid) writePreference('previewVolume', '10');
 }
 
 /* Initiate selector class */

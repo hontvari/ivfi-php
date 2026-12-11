@@ -84,13 +84,43 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		assert.equal(await images.count(), 0);
 		await grid.click();
 		assert.equal(await images.count(), 2);
-		await page.locator('.tableContainer a[href$="image.svg"]').click({ position: { x: 12, y: 12 } });
+		const link = page.locator('.tableContainer a[href$="image.svg"]');
+		const tile = page.locator('tr.file').filter({ hasText: 'second image.svg' });
+		const size = tile.locator('td').nth(2);
+		await size.click();
+		assert.equal(await tile.getAttribute('aria-selected'), 'true');
+		await size.click({ button: 'right' });
+		await page.getByRole('menu').waitFor();
+		await page.keyboard.press('Escape');
+		await link.click({ position: { x: 12, y: 12 } });
 		await page.waitForFunction(() => document.querySelector('.rootGallery .media img')?.src.endsWith('second%20image.svg'));
 		await page.keyboard.press('Escape');
 		await page.reload();
 		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
 		await grid.click();
 		assert.equal(await images.last().isVisible(), false);
+	});
+
+	await t.test('grid toggles without access to local storage', async t => {
+		const page = await browser.newPage();
+		t.after(() => page.close());
+		const errors = [];
+		page.setDefaultTimeout(5000);
+		page.on('pageerror', error => errors.push(error.message));
+		await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+			get() { throw new DOMException('Storage is disabled', 'SecurityError'); }
+		}));
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		await grid.click();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+		await grid.click();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		await grid.click();
+		await page.reload();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		assert.deepEqual(errors, []);
 	});
 
 	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
