@@ -114,6 +114,7 @@ createOverlayScrollbar(window, {
 /* Account for the scrollbar width change */
 data.layer.main.update();
 
+const table = selector.use('TABLE') as HTMLElement;
 /* Enable performance mode */
 if(config.get('performance'))
 {
@@ -132,7 +133,6 @@ if(config.get('performance'))
 		}
 	};
 
-	const table = selector.use('TABLE') as HTMLElement;
 	setTimeout(() =>
 	{
 		requestAnimationFrame((): void =>
@@ -160,6 +160,24 @@ if(config.get('performance'))
 		});
 	}, 1);
 }
+
+const setGridView = (enabled: boolean): void =>
+{
+	table.classList.toggle('gridView', enabled);
+	if(enabled)
+	{
+		for(const link of table.querySelectorAll<HTMLAnchorElement>('a[data-media-type="image"]'))
+		{
+			if(link.firstElementChild) continue;
+			const image = new Image();
+			image.alt = '';
+			image.loading = 'lazy';
+			image.decoding = 'async';
+			image.src = link.href;
+			link.prepend(image);
+		}
+	}
+};
 
 /**
  * Filter change event
@@ -351,7 +369,7 @@ if(config.get('mobile') === false
 	};
 
 	const preview = hoverPreview(selector.use('TABLE') as HTMLElement, {
-		available: () => data.preview.isLoadable && document.hasFocus() && !document.hidden
+		available: () => !table.classList.contains('gridView') && data.preview.isLoadable && document.hasFocus() && !document.hidden
 			&& !document.documentElement.hasAttribute('gallery-is-visible'),
 		delay: config.get('preview.hoverDelay'),
 		cursor: config.get('preview.cursorIndicator'),
@@ -621,7 +639,7 @@ closeFilter.addEventListener('click', () =>
 filterInput.parentElement.append(collapseFilter, closeFilter);
 
 /* Create toolbar actions */
-data.components.main.toolbar.create();
+data.components.main.toolbar.create(setGridView);
 
 createTooltip();
 createToast();

@@ -1,6 +1,6 @@
 /* eslint-env browser */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +69,119 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		await page.locator('.rootGallery .audioSeek').dispatchEvent('change');
 		await page.waitForFunction(value => Math.abs(document.querySelector('.rootGallery audio').currentTime - value) < 0.001, time);
 	};
+
+	await t.test('thumbnail grid uses the directory links and opens the selected gallery image', async t => {
+		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle r="16"/></svg>';
+		for(const name of ['first.svg', 'second image.svg']) {
+			await writeFile(join(files, name), svg);
+			t.after(() => rm(join(files, name)));
+		}
+		const page = await openPage(t);
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		const images = page.locator('.tableContainer a.preview img');
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		assert.equal(await images.count(), 0);
+		await grid.click();
+		assert.equal(await images.count(), 2);
+		const link = page.locator('.tableContainer a[href$="image.svg"]');
+		const tile = page.locator('tr.file').filter({ hasText: 'second image.svg' });
+		const size = tile.locator('td').nth(2);
+		await size.click();
+		assert.equal(await tile.getAttribute('aria-selected'), 'true');
+		await size.click({ button: 'right' });
+		await page.getByRole('menu').waitFor();
+		await page.keyboard.press('Escape');
+		await link.click({ position: { x: 12, y: 12 } });
+		await page.waitForFunction(() => document.querySelector('.rootGallery .media img')?.src.endsWith('second%20image.svg'));
+		await page.keyboard.press('Escape');
+		await page.reload();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+		await grid.click();
+		assert.equal(await images.last().isVisible(), false);
+	});
+
+	await t.test('grid follows the file link when the gallery is disabled', async t => {
+		const config = join(files, 'indexer.config.php');
+		const name = 'photo%20one.svg';
+		await writeFile(config, '<?php return [\'gallery\' => [\'enabled\' => false]];');
+		await writeFile(join(files, name), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>');
+		t.after(() => Promise.all([rm(config), rm(join(files, name))]));
+		const page = await openPage(t);
+		await visit(page);
+		await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+		await page.getByRole('link', { name, exact: true }).click();
+		await page.waitForURL(origin + '/photo%2520one.svg');
+	});
+
+	await t.test('grid arrows follow the visible tiles at different widths', async t => {
+		for(let i = 0; i < 20; i++) {
+			const file = join(files, `tile-${i}.txt`);
+			await writeFile(file, '');
+			t.after(() => rm(file));
+		}
+		const page = await openPage(t);
+		await visit(page);
+		await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+		await page.getByRole('button', { name: /Search files/ }).click();
+		await page.locator('#directory-filter-input').fill('tile-');
+		const tiles = page.locator('tr.file:visible');
+		for(const width of [600, 920]) {
+			await page.setViewportSize({ width, height: 800 });
+			await tiles.first().locator('td').last().click();
+			const start = await tiles.first().boundingBox();
+			await page.keyboard.press('Shift+ArrowDown');
+			const below = await page.locator('tr:focus[aria-selected="true"]').boundingBox();
+			assert.equal(below.x, start.x);
+			assert.ok(below.y > start.y);
+			await page.keyboard.press('ArrowRight');
+			const right = await page.locator('tr:focus').boundingBox();
+			assert.equal(right.y, below.y);
+			assert.ok(right.x > below.x);
+			await page.keyboard.press('ArrowLeft');
+			await page.keyboard.press('ArrowUp');
+			assert.ok(await tiles.first().evaluate(row => row === document.activeElement));
+		}
+	});
+
+	await t.test('a saved grid preference yields to performance mode and resumes afterwards', async t => {
+		const dir = join(files, 'many');
+		await mkdir(dir);
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		await Promise.all(Array.from({ length: 250 }, (_, i) => writeFile(join(dir, `file-${i}.txt`), '')));
+		const page = await openPage(t);
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		await grid.click();
+		await page.getByRole('link', { name: '[many]' }).click();
+		await page.locator('tr.file.rel-row').first().waitFor();
+		assert.equal(await grid.count(), 0);
+		assert.equal(await page.locator('.gridView, tr.file a img').count(), 0);
+		await visit(page);
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+	});
+
+	await t.test('grid toggles without access to local storage', async t => {
+		const page = await browser.newPage();
+		t.after(() => page.close());
+		const errors = [];
+		page.setDefaultTimeout(5000);
+		page.on('pageerror', error => errors.push(error.message));
+		await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+			get() { throw new DOMException('Storage is disabled', 'SecurityError'); }
+		}));
+		await visit(page);
+		const grid = page.getByRole('button', { name: 'Thumbnail grid' });
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		await grid.click();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+		await grid.click();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		await grid.click();
+		await page.reload();
+		assert.equal(await grid.getAttribute('aria-pressed'), 'false');
+		assert.deepEqual(errors, []);
+	});
 
 	await t.test('media previews and the gallery use the processor URL for a renamed image', async t => {
 		const config = join(files, 'indexer.config.php');

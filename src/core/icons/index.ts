@@ -1,4 +1,4 @@
-export type IconName = 'search' | 'filter' | 'gallery' | 'settings' | 'download' | 'archive' | 'chevron' | 'check' | 'copy' | 'close' | 'arrow-left'
+export type IconName = 'grid' | 'search' | 'filter' | 'gallery' | 'settings' | 'download' | 'archive' | 'chevron' | 'check' | 'copy' | 'close' | 'arrow-left'
 	| 'play' | 'pause' | 'volume' | 'volume-off' | 'expand';
 
 type IconDefinition = {
@@ -8,6 +8,10 @@ type IconDefinition = {
 };
 
 const icons: Record<IconName, IconDefinition> = {
+	grid: {
+		viewBox: '0 0 24 24', filled: false,
+		shapes: [{ tag: 'path', attributes: { d: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z' } }]
+	},
 	expand: {
 		viewBox: '0 0 24 24', filled: false,
 		shapes: [{ tag: 'path', attributes: { d: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5' } }]

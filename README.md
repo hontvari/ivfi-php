@@ -54,6 +54,7 @@ See [development options](docs/building.md#development).
 
 ## Features
 
+- **Thumbnail grid:** switch between the file list and a grid with image previews using the grid button when performance mode is off.
 - **Gallery:** browse images, videos, and audio, download files, and reverse-search images.
 - **Hover previews:** preview media by hovering over its filename.
 - **Audio:** playback with a live visualiser, seeking, and separate volume control.
