@@ -120,11 +120,6 @@ export function createContainer()
 	return container;
 }
 
-function encodeUrl(input)
-{
-	return this.options.encodeAll ? input.replace('#', '%23').replace('?', '%3F') : encodeURI(input);
-}
-
 function isAudible(video)
 {
     if(typeof video.webkitAudioDecodedByteCount !== 'undefined')
@@ -163,7 +158,7 @@ export function loadImage(src, callback)
 	const id = this.id;
 	const controller = new AbortController();
 	this.loadController = controller;
-	loadDecodedImage(encodeUrl.call(this, src), controller.signal).then(image =>
+	loadDecodedImage(src, controller.signal).then(image =>
 	{
 		if(!this.active || id !== this.id)
 		{
@@ -232,7 +227,6 @@ export function loadVideo(src, callback)
 		video.removeEventListener('error', error);
 		source.removeEventListener('error', error);
 	};
-	source.type = 'video/' + (this.data.extension === 'mov' ? 'mp4' : (this.data.extension === 'ogv' ? 'ogg' : this.data.extension));
-	source.src = encodeUrl.call(this, src);
+	source.src = src;
 	video.load();
 }

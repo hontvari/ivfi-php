@@ -30,7 +30,6 @@ export type TPreviewOptions = {
 	available?: () => boolean;
 	delay?: number;
 	cursor?: boolean;
-	encodeAll?: boolean;
 	force?: {
 		extension?: string | number;
 		type?: string | number;
@@ -38,12 +37,6 @@ export type TPreviewOptions = {
 	on?: {
 		onLoaded: (data: TOnPreviewLoad) => void;
 	};
-};
-
-export type TExtensionArray = {
-	image: Array<string>;
-	video: Array<string>;
-	audio?: Array<string>;
 };
 
 /**

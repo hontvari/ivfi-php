@@ -70,6 +70,33 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		await page.waitForFunction(value => Math.abs(document.querySelector('.rootGallery audio').currentTime - value) < 0.001, time);
 	};
 
+	await t.test('media previews and the gallery use the processor URL for a renamed image', async t => {
+		const config = join(files, 'indexer.config.php');
+		const file = join(files, 'alias.svg');
+		await writeFile(file, '');
+		await writeFile(config, `<?php return ['processor' => ['item' => function ($data) {
+			foreach ($data['files'] as &$item) if ($item[1] === 'alias.svg') {
+				$item[1] = 'Cover'; $item['url'] = '/preview/?id=7';
+			}
+			return $data;
+		}]];`);
+		t.after(() => Promise.all([rm(config), rm(file)]));
+		const page = await openPage(t);
+		const url = origin + '/preview/?id=7';
+		await page.route(url, route => route.fulfill({ contentType: 'image/svg+xml',
+			body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>' }));
+		await visit(page);
+		const link = page.getByRole('link', { name: 'Cover', exact: true });
+		const loaded = selector => page.waitForFunction(([selector, url]) => {
+			const img = document.querySelector(selector);
+			return img?.currentSrc === url && img.naturalWidth === 16;
+		}, [selector, url]);
+		await link.hover();
+		await loaded('.preview-container img');
+		await link.click();
+		await loaded('.rootGallery .media img');
+	});
+
 	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
 		const recording = await browser.newPage();
 		await recording.setContent('<button>Record fixture</button>');

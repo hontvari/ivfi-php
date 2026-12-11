@@ -32,16 +32,13 @@ import {
 /** Helpers */
 import {
 	debounce,
-	setVideoVolume,
-	identifyExtension,
-	stripUrl
+	setVideoVolume
 } from './helpers';
 
 /** Types */
 import {
 	ITableRowMI,
 	TOnPreviewLoad,
-	TExtensionArray,
 	IWindowGlobals,
 	IDocumentGlobals
 } from './types';
@@ -353,24 +350,22 @@ if(config.get('mobile') === false
 		}
 	};
 
-	const extensions: TExtensionArray = config.get('extensions');
 	const preview = hoverPreview(selector.use('TABLE') as HTMLElement, {
 		available: () => data.preview.isLoadable && document.hasFocus() && !document.hidden
 			&& !document.documentElement.hasAttribute('gallery-is-visible'),
 		delay: config.get('preview.hoverDelay'),
 		cursor: config.get('preview.cursorIndicator'),
-		encodeAll: config.get('encodeAll'),
 		resolve: element =>
 		{
-			const identified = identifyExtension(stripUrl(element.getAttribute('href')), extensions);
-			return identified && identified[1] !== 2 ? { extension: identified[0], type: identified[1] } : null;
+			if(element.dataset.mediaType === 'image') return { type: 0 };
+			if(element.dataset.mediaType === 'video') return { type: 1 };
+			return null;
 		},
 		on: { onLoaded }
 	});
 	data.preview.takeVideo = (src, parent) => preview.takeVideo(src, parent);
 
 	const audioPreview = new AudioPreview(selector.use('TABLE') as HTMLElement, {
-		extensions,
 		delay: config.get('preview.hoverDelay'),
 		volume: getAudioVolume,
 		onExpand: config.get('gallery.enabled') ? anchor => anchor.click() : undefined,
@@ -434,23 +429,9 @@ if(config.get('singlePage'))
 			isNavigating = true;
 		}
 		
-		/* Get location data */
-		const windowProtocol = window.location.protocol,
-			windowPort = window.location.port,
-			windowHostName = window.location.hostname + (
-				(windowPort && windowPort !== '80'
-					|| windowPort !== '443') ? ':' + windowPort : ''
-			),
-			windowSubPath = location.replace(/([^:]\/)\/+/g, '$1').replace(/^\/|\/$/g, '');
-
-		/* Construct upcoming title and URL */
-		const nextLocation = `${windowProtocol}//${windowHostName}/${windowSubPath ? windowSubPath + '/' : ''}`,
-			nextTitle = config.get('format').title.replace('%s', `/${windowSubPath}/`);
-
-		/* Create POST body */
-		const postData = Object.entries({
-			navigateType: 'dynamic'
-		}).map((([key, value], index) => `${index > 0 ? '&' : ''}${key}=${value}`)).join('');
+		/* Directory links already carry the encoded path. Keep a single slash for the root. */
+		const path = location.replace(/^\/+|\/+$/g, '');
+		const nextLocation = path ? `/${path}/` : '/';
 
 		/* Avoid any new previews */
 		data.preview.isLoadable = false;
@@ -483,13 +464,13 @@ if(config.get('singlePage'))
 		};
 
 		/* Fetch new document */
-		fetch(`/${windowSubPath}/`, {
+		fetch(nextLocation, {
 			method: 'POST',
 			redirect: 'follow',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded'
 			},
-			body: postData
+			body: 'navigateType=dynamic'
 		}).then((response) =>
 		{
 			/* Check if the correct response headers are set
@@ -511,8 +492,8 @@ if(config.get('singlePage'))
 					if(pushState)
 					{
 						window.history.pushState({
-							path: '/' + windowSubPath
-						}, nextTitle, nextLocation);
+							path: nextLocation
+						}, '', nextLocation);
 					}
 	
 					/* Write changes to document */

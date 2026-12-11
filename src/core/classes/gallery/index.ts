@@ -113,13 +113,6 @@ export default class galleryClass
 	{
 		const data: TGalleryDefaults = {};
 
-		/* Valid extensions */
-		data.extensions = {
-			image: ['jpg', 'jpeg', 'gif', 'png', 'ico', 'svg', 'bmp', 'webp'],
-			video: ['mp4', 'webm', 'ogv', 'mov'],
-			audio: ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'oga', 'opus']
-		};
-
 		/* Item list */
 		data.list = {
 			show: true,
@@ -154,9 +147,6 @@ export default class galleryClass
 
 		/* Fit content to fill space */
 		data.fitContent = false;
-
-		/* Encode all characters */
-		data.encodeAll = false;
 
 		/* Forced scroll break */
 		data.scrollInterval = 35;
@@ -204,13 +194,12 @@ export default class galleryClass
 
 		this.data.selected = {
 			src: null,
-			ext: null,
 			index: null,
 			type: null
 		};
 
 		this.container = document.body.querySelector(':scope > div.rootGallery');
-		this.items = this.options.filter ? this.filterItems(items): items;
+		this.items = items;
 
 		if(this.items.length === 0)
 		{
@@ -307,65 +296,6 @@ export default class galleryClass
 		}, height);
 
 		return height > window.innerHeight;
-	}
-
-	/**
-	 * Encodes a URL
-	 */
-	private encodeUrl = (input: string): string => 
-	{
-		let encoded = !this.options.encodeAll ? encodeURI(input) : input;
-
-		if(this.options.encodeAll)
-		{
-			encoded = encoded.replace('#', '%23').replace('?', '%3F');
-		}
-
-		encoded = encoded.replace('+', '%2B');
-
-		return encoded;
-	}
-
-	/**
-	 * Gets the extension from a filename
-	 */
-	private getExtension = (filename: string): string =>
-	{
-		return filename.split('.').pop().toLowerCase();
-	}
-
-	/**
-	 * Checks if the filename is an image
-	 */
-	private isImage = (filename: string, extension: string | null = null): boolean =>
-	{
-		return this.options.extensions.image.includes(
-			extension ? extension: this.getExtension(filename)
-		);
-	}
-
-	/**
-	 * Checks if the filename is a video
-	 */
-	private isVideo = (filename: string, extension: string | null = null): boolean =>
-	{
-		return this.options.extensions.video.includes(
-			extension ? extension: this.getExtension(filename)
-		);
-	}
-
-	private isAudio = (filename: string, extension: string | null = null): boolean =>
-		!!this.options.extensions.audio?.includes(extension || this.getExtension(filename));
-
-	/**
-	 * Filters an array of items to keep supported media
-	 */
-	private filterItems = (items: Array<TGalleryTableItem>) =>
-	{
-		return items.filter((item: { name: string }): boolean =>
-		{
-			return this.isImage(item.name) || this.isVideo(item.name) || this.isAudio(item.name);
-		});
 	}
 
 	/**
@@ -470,7 +400,7 @@ export default class galleryClass
 			log.debug('gallery', 'Updating items');
 
 			this.data.selected.index = null;
-			this.items = this.options.filter ? this.filterItems(items): items;
+			this.items = items;
 			this.populateTable(this.items);
 		}
 
@@ -757,7 +687,7 @@ export default class galleryClass
 	 */
 	private getReverseOptions = (url: string): object =>
 	{
-		url = this.encodeUrl(document.location.origin + url);
+		url = encodeURIComponent(new URL(url, document.baseURI).href);
 
 		const reverseObj = {};
 
@@ -885,7 +815,7 @@ export default class galleryClass
 				':scope > div.galleryBar > div.galleryBarLeft'
 			);
 
-			const url: string = this.encodeUrl(item.url);
+			const url: string = item.url;
 
 			DOM.attributes.set(download, {
 				filename: item.name,
@@ -961,7 +891,7 @@ export default class galleryClass
 	 */
 	private video = {
 		/* Creates a video element */
-		create: (extension: string): [HTMLVideoElement, HTMLSourceElement] =>
+		create: (): [HTMLVideoElement, HTMLSourceElement] =>
 		{
 			const video: HTMLVideoElement = DOM.new('video', {
 				controls: '',
@@ -969,11 +899,7 @@ export default class galleryClass
 				loop: ''
 			}) as HTMLVideoElement;
 
-			const source: HTMLSourceElement = DOM.new('source', {
-				type: `video/${extension === 'mov' ? 'mp4': (
-					extension === 'ogv' ? 'ogg': extension
-				)}`
-			}) as HTMLSourceElement;
+			const source: HTMLSourceElement = DOM.new('source') as HTMLSourceElement;
 
 			video.append(source);
 
@@ -1215,7 +1141,6 @@ export default class galleryClass
 		this.audioCard?.dispose();
 		this.audioCard = null;
 		const request = this.mediaRequest;
-		let item = null;
 
 		const contentContainer: HTMLElement = this.container.querySelector(':scope > div.galleryContent');
 
@@ -1228,16 +1153,14 @@ export default class galleryClass
 			table: HTMLElement = list.querySelector('table'),
 			element: HTMLElementExtend = table.querySelector(`tr:nth-child(${index + 1})`);
 
-		item = this.items[index];
+		const item = this.items[index];
 
-		const encodedItemSource = this.encodeUrl(item.url);
-		const audioStartTime = this.audioResume?.src === encodedItemSource ? this.audioResume.time : 0;
+		const audioStartTime = this.audioResume?.src === item.url ? this.audioResume.time : 0;
 		this.audioResume = null;
 
 		contentContainer.querySelectorAll('video').forEach(video => video.pause());
 		this.data.selected.index = index;
-		this.data.selected.src = encodedItemSource;
-		this.data.selected.ext = this.getExtension(item.name);
+		this.data.selected.src = item.url;
 
 		/* Remove previously selected */
 		if(table.querySelector('tr.selected'))
@@ -1275,18 +1198,18 @@ export default class galleryClass
 
 		/* Trigger gallery item change event */
 		eventHooks.trigger('galleryItemChanged', {
-			source: encodedItemSource,
+			source: item.url,
 			index, image, video
 		});
 
 		/* If selected item is an image */
-		if(this.isImage(null, this.data.selected.ext))
+		if(item.type === 'image')
 		{
 			/* Set busy state */
 			this.busy(true);
 
 			/* Await image loading */
-			this.loadImage(encodedItemSource).then(({ src, img, dimensions, cancelled }) =>
+			this.loadImage(item.url).then(({ src, img, dimensions, cancelled }) =>
 			{
 				if(cancelled) return;
 				if(request !== this.mediaRequest || this.data.selected.src !== src)
@@ -1300,7 +1223,7 @@ export default class galleryClass
 			{
 				if(request !== this.mediaRequest) return;
 				/* Image could not be loaded */
-				log.error('gallery', 'Failed to load image', encodedItemSource, error);
+				log.error('gallery', 'Failed to load image', item.url, error);
 
 				this.busy(false);
 				this.data.selected.index = index;
@@ -1332,7 +1255,7 @@ export default class galleryClass
 			return true;
 		}
 
-		if(this.isAudio(null, this.data.selected.ext))
+		if(item.type === 'audio')
 		{
 			const wrapper = this.container.querySelector('.media > .wrapper') as HTMLElement;
 			wrapper.querySelectorAll(':scope > div:not(.cover)').forEach(element => element.remove());
@@ -1360,16 +1283,16 @@ export default class galleryClass
 		}
 
 		/* If selected item is a video */
-		if(this.isVideo(null, this.data.selected.ext))
+		if(item.type === 'video')
 		{
 			/* Set busy state */
 			this.busy(true);
 
 			const wrapper = this.container.querySelector(':scope > div.galleryContent > div.media > div.wrapper') as HTMLElement;
-			const nextVideo = data.preview.takeVideo?.(item.url, wrapper) || this.video.create(this.data.selected.ext)[0];
+			const nextVideo = data.preview.takeVideo?.(item.url, wrapper) || this.video.create()[0];
 			nextVideo.style.display = 'none';
 			if(nextVideo.parentElement !== wrapper) wrapper.append(nextVideo);
-			this.showItem(1, nextVideo, encodedItemSource, index);
+			this.showItem(1, nextVideo, item.url, index);
 
 			return true;
 		}
@@ -1684,7 +1607,7 @@ export default class galleryClass
 			if(!item?.url) return;
 			event.preventDefault();
 			const keyboard = event.clientX === 0 && event.clientY === 0;
-			showFileContextMenu({ name: item.name, url: this.encodeUrl(item.url) }, row,
+			showFileContextMenu({ name: item.name, url: item.url }, row,
 				keyboard ? null : { x: event.clientX, y: event.clientY }, keyboard);
 		}, {
 			onAdd: this.removeOnUnbind
