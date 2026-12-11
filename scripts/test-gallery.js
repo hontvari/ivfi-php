@@ -85,6 +85,10 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		await grid.click();
 		assert.equal(await images.count(), 2);
 		const link = page.locator('.tableContainer a[href$="image.svg"]');
+		const thumbnail = link.locator('img');
+		await thumbnail.waitFor({ state: 'visible' });
+		await thumbnail.evaluate(img => img.decode());
+		assert.ok(await thumbnail.evaluate(img => img.currentSrc === img.parentElement.href && img.naturalWidth > 0));
 		const tile = page.locator('tr.file').filter({ hasText: 'second image.svg' });
 		const size = tile.locator('td').nth(2);
 		await size.click();
@@ -311,6 +315,17 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		await cell.dispatchEvent('click', { button: 0 });
 		await page.waitForFunction(() => Math.abs(document.querySelector('#indicatorPreviewVolume').getBoundingClientRect().top
 			- document.querySelector('.overlayStack').getBoundingClientRect().top) < 1);
+
+		const config = join(files, 'indexer.config.php');
+		await writeFile(config, '<?php return ["gallery" => ["enabled" => false]];');
+		t.after(() => rm(config));
+		await visit(page);
+		await page.getByRole('button', { name: 'Thumbnail grid' }).click();
+		await page.getByRole('link', { name: 'c-video.webm', exact: false }).hover();
+		await page.waitForFunction(() => {
+			const video = document.querySelector('.preview-container video');
+			return video?.videoWidth > 0 && !video.paused && video.currentSrc.endsWith('/c-video.webm');
+		}, null, { timeout: 5000 });
 	});
 
 	await t.test('audio volume is independent, survives reload, and ignores wheel before activation', async t => {

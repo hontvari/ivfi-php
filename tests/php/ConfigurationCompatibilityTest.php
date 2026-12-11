@@ -285,6 +285,33 @@ CONFIG
         }
     }
 
+    public function testProcessorCanAppendAQueryOrFragmentToTheScannedFile(): void
+    {
+        $dir = 'album photos';
+        mkdir($this->root . '/media/' . $dir);
+        $names = ['photo one.svg', 'photo%20one.svg', 'photo#one.svg', 'árvíz.svg'];
+        if (PHP_OS_FAMILY !== 'Windows') $names[] = 'photo?one.svg';
+        foreach ($names as $name) file_put_contents($this->root . '/media/' . $dir . '/' . $name, 'fixture');
+        $config = '<?php return ["encode_all" => %s, "processor" => ["item" => function($data) {
+            foreach ($data["files"] as &$item) {
+                $item["url"] .= $item[1] === "photo#one.svg" ? "#page/" : "?v=7&album=/#cover";
+                $item[1] = "Cover";
+            }
+            return $data;
+        }]];';
+        $parent = '/' . rawurlencode($dir) . '/';
+        foreach ($this->variants() as $variant) {
+            foreach (['true', 'false'] as $encodeAll) {
+                $html = $this->render($variant, sprintf($config, $encodeAll), null, ['uri' => $parent])['body'];
+                foreach ($names as $name) {
+                    $href = $parent . rawurlencode($name);
+                    $suffix = $name === 'photo#one.svg' ? '#page/' : '?v=7&amp;album=/#cover';
+                    self::assertStringContainsString('href="' . $href . $suffix . '"', $html);
+                }
+            }
+        }
+    }
+
     public function testDotfileMetadataAndFiltersComposeWithConfiguredFilters(): void
     {
         file_put_contents($this->root . '/media/ignored.txt', 'ignored');

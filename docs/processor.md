@@ -18,8 +18,8 @@ Use `processor.item` to modify listing data before sorting and rendering. The ca
 
 The preview and gallery use `type[0]` to select the player even when the displayed name or URL changes.
 The callback receives scanned names in `url`, e.g. `/cover photo.jpg`. With `encode_all`, file URLs escape
-`?` and `#`; directory URLs keep both characters. Leave `url` unchanged to link to the scanned entry.
-When replacing it, supply a local URL with the path already encoded. File links keep their query, fragment
+`?` and `#`; directory URLs keep both characters. Append a query or fragment to a file's `url` to keep linking to the scanned file.
+When replacing the path, supply a local URL with the path already encoded. File links keep their query, fragment
 and trailing slashes under the public prefix. For directories, supply just the path.
 
 For example, hide displayed file sizes:
