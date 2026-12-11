@@ -227,7 +227,6 @@ export function loadVideo(src, callback)
 		video.removeEventListener('error', error);
 		source.removeEventListener('error', error);
 	};
-	source.type = 'video/' + (this.data.extension === 'mov' ? 'mp4' : (this.data.extension === 'ogv' ? 'ogg' : this.data.extension));
 	source.src = src;
 	video.load();
 }

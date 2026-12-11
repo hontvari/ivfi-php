@@ -6,6 +6,9 @@ let timerVolumeIndicator: number = null;
 let volumeIndicator: HTMLDivElement = null;
 let showVolume: (visible: boolean) => void = null;
 
+export const getPreviewFilename = (anchor: HTMLElement): string =>
+	anchor.closest('td')?.dataset.raw ?? anchor.textContent;
+
 /** Show the chosen video volume alongside other page indicators. */
 export const showVolumeIndicator = (volume: number, blocked = false): void =>
 {

@@ -34,7 +34,7 @@ import {
 	debounce,
 	setVideoVolume,
 	identifyExtension,
-	stripUrl
+	getPreviewFilename
 } from './helpers';
 
 /** Types */
@@ -391,7 +391,7 @@ if(config.get('mobile') === false
 		cursor: config.get('preview.cursorIndicator'),
 		resolve: element =>
 		{
-			const identified = identifyExtension(stripUrl(element.getAttribute('href')), extensions);
+			const identified = identifyExtension(getPreviewFilename(element), extensions);
 			return identified && identified[1] !== 2 ? { extension: identified[0], type: identified[1] } : null;
 		},
 		on: { onLoaded }

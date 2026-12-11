@@ -30,14 +30,14 @@ export const hasControlCharacters = (input: string): boolean =>
 * Identifies extension
 */
 export const identifyExtension = (
-	url: string,
+	filename: string,
 	extensions: TExtensionArray = {
 		image: [],
 		video: []
 	}
 ): Array<string | number> | null =>
 {
-	const extension = (url).split('.').pop().toLowerCase();
+	const extension = filename.split('.').pop().toLowerCase();
 
 	if(extensions.image.includes(extension))
 	{
@@ -53,12 +53,4 @@ export const identifyExtension = (
 	}
 
 	return null;
-};
-
-/**
- * Strips `?` and anything that follows from a URL
- */
-export const stripUrl = (url: string): string =>
-{
-	return !url.includes('?') ? url: url.split('?')[0];
 };

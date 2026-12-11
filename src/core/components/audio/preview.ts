@@ -1,5 +1,6 @@
 import { AudioCard } from './card';
-import { identifyExtension, stripUrl } from '../../helpers/stringUtils';
+import { identifyExtension } from '../../helpers/stringUtils';
+import { getPreviewFilename } from '../../helpers/previewUtils';
 import type { TExtensionArray } from '../../types';
 
 type PreviewOptions = {
@@ -39,7 +40,7 @@ export class AudioPreview
 				}
 				return;
 			}
-			if(!anchor || identifyExtension(stripUrl(anchor.getAttribute('href')), options.extensions)?.[1] !== 2)
+			if(!anchor || identifyExtension(getPreviewFilename(anchor), options.extensions)?.[1] !== 2)
 			{
 				if(anchor && this.anchor) this.hide();
 				return;
@@ -77,7 +78,7 @@ export class AudioPreview
 		if(this.anchor !== anchor || !anchor.isConnected || !this.options.available()) return;
 		this.card = new AudioCard({
 			src: anchor.href,
-			name: anchor.closest('td')?.getAttribute('data-raw') || anchor.textContent.trim(),
+			name: getPreviewFilename(anchor),
 			volume: this.options.volume(),
 			bytes: Number(anchor.closest('tr')?.children[2]?.getAttribute('data-raw')),
 			onExpand: this.options.onExpand ? () => this.options.onExpand(anchor) : undefined

@@ -941,7 +941,7 @@ export default class galleryClass
 	 */
 	private video = {
 		/* Creates a video element */
-		create: (extension: string): [HTMLVideoElement, HTMLSourceElement] =>
+		create: (): [HTMLVideoElement, HTMLSourceElement] =>
 		{
 			const video: HTMLVideoElement = DOM.new('video', {
 				controls: '',
@@ -949,11 +949,7 @@ export default class galleryClass
 				loop: ''
 			}) as HTMLVideoElement;
 
-			const source: HTMLSourceElement = DOM.new('source', {
-				type: `video/${extension === 'mov' ? 'mp4': (
-					extension === 'ogv' ? 'ogg': extension
-				)}`
-			}) as HTMLSourceElement;
+			const source: HTMLSourceElement = DOM.new('source') as HTMLSourceElement;
 
 			video.append(source);
 
@@ -1345,7 +1341,7 @@ export default class galleryClass
 			this.busy(true);
 
 			const wrapper = this.container.querySelector(':scope > div.galleryContent > div.media > div.wrapper') as HTMLElement;
-			const nextVideo = data.preview.takeVideo?.(item.url, wrapper) || this.video.create(this.data.selected.ext)[0];
+			const nextVideo = data.preview.takeVideo?.(item.url, wrapper) || this.video.create()[0];
 			nextVideo.style.display = 'none';
 			if(nextVideo.parentElement !== wrapper) wrapper.append(nextVideo);
 			this.showItem(1, nextVideo, item.url, index);

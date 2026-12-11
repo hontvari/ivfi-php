@@ -107,7 +107,8 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 				const config = join(files, 'indexer.config.php');
 				await writeFile(config, `<?php return ['encode_all' => ${encodeAll}, 'gallery' => ['enabled' => ${gallery}]];`);
 				t.after(() => rm(config));
-				const names = ['photo%20one.svg', 'photo one.svg', 'photo#one?.svg', 'árvíz + %2520 &.svg'];
+				const names = ['photo%20one.svg', 'photo one.svg', 'photo#one.svg', 'árvíz + %2520 &.svg'];
+				if(process.platform !== 'win32') names.push('photo?one.svg');
 				for(const [i, name] of names.entries()) {
 					await writeFile(join(files, name), `<svg xmlns="http://www.w3.org/2000/svg" width="${24 + i}" height="32"/>`);
 					t.after(() => rm(join(files, name)));
@@ -219,7 +220,7 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 		assert.deepEqual(errors, []);
 	});
 
-	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
+	const recordFixtures = async () => {
 		const recording = await browser.newPage();
 		await recording.setContent('<button>Record fixture</button>');
 		await recording.locator('button').click();
@@ -248,8 +249,47 @@ test('gallery: audio controls, preview handoff and responsive sidebar', { timeou
 			await audio.close();
 			return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
 		});
+		const image = await recording.screenshot({ type: 'jpeg', clip: { x: 0, y: 0, width: 16, height: 16 } });
 		await recording.close();
-		await writeFile(join(files, 'c-video.webm'), Buffer.from(bytes));
+		return { image, audio: wav, video: Buffer.from(bytes) };
+	};
+	const fixtures = await recordFixtures();
+
+	const imageExt = process.platform === 'win32' ? 'jpg+large' : 'jpg:large';
+	for(const [type, tag, ext] of [
+		['image', 'img', imageExt], ['audio', 'audio', 'wav+preview'], ['video', 'video', 'webm+preview']
+	]) {
+		await t.test(`custom ${type} extension works in the gallery and on hover`, async t => {
+			const page = await openPage(t);
+			const name = 'media.' + ext;
+			await writeFile(join(files, name), fixtures[type]);
+			t.after(() => rm(join(files, name)));
+			const config = join(files, 'indexer.config.php');
+			await writeFile(config, `<?php return ['extensions' => ['${type}' => ['${ext}']]];`);
+			t.after(() => rm(config));
+			await visit(page);
+			const link = page.getByRole('link', { name, exact: true });
+			const url = origin + '/' + encodeURIComponent(name);
+			const loaded = selector => page.waitForFunction(([selector, url]) => {
+				const media = document.querySelector(selector);
+				return media?.currentSrc === url &&
+					(media instanceof HTMLImageElement ? media.naturalWidth === 16 : media.readyState >= 2);
+			}, [selector, url]);
+
+			const preview = type === 'audio' ? '.audioPreview audio' : '.preview-container ' + tag;
+			await link.hover();
+			await loaded(preview);
+			await page.mouse.move(0, 0);
+			await page.locator(preview).waitFor({ state: 'detached' });
+
+			await link.focus();
+			await page.keyboard.press('Enter');
+			await loaded('.rootGallery .media ' + tag);
+		});
+	}
+
+	await t.test('video wheel volume keeps blocked autoplay moving and unlocks on interaction', async t => {
+		await writeFile(join(files, 'c-video.webm'), fixtures.video);
 		t.after(() => rm(join(files, 'c-video.webm'), { force: true }));
 		const page = await openPage(t);
 		await page.addInitScript(() => {
